@@ -1,4 +1,6 @@
-# Stable kW sources for the existing energy helpers. Keep helper IDs/totals.
+# Drop-in Home Assistant package for the Energy dashboard.
+# Provides 5 kW power templates gated on BLE telemetry availability, plus
+# 5 Riemann sum integral (kWh) energy sensors ready for Settings -> Dashboards -> Energy.
 template:
   - sensor:
       - name: "Anker X1 Local Solar Power"
@@ -66,3 +68,40 @@ template:
         attributes:
           sample_received_at: "{{ state_attr('sensor.anker_x1_ble_battery_power_raw', 'sample_received_at') }}"
           source: local_ble
+
+sensor:
+  - platform: integration
+    name: "Anker X1 Local Solar Energy"
+    unique_id: anker_x1_local_solar_energy
+    source: sensor.anker_x1_local_solar_power
+    method: left
+    unit_time: h
+    round: 3
+  - platform: integration
+    name: "Anker X1 Local Grid Import Energy"
+    unique_id: anker_x1_local_grid_import_energy
+    source: sensor.anker_x1_local_grid_import_power
+    method: left
+    unit_time: h
+    round: 3
+  - platform: integration
+    name: "Anker X1 Local Grid Export Energy"
+    unique_id: anker_x1_local_grid_export_energy
+    source: sensor.anker_x1_local_grid_export_power
+    method: left
+    unit_time: h
+    round: 3
+  - platform: integration
+    name: "Anker X1 Local Battery Charge Energy"
+    unique_id: anker_x1_local_battery_charge_energy
+    source: sensor.anker_x1_local_battery_charge_power
+    method: left
+    unit_time: h
+    round: 3
+  - platform: integration
+    name: "Anker X1 Local Battery Discharge Energy"
+    unique_id: anker_x1_local_battery_discharge_energy
+    source: sensor.anker_x1_local_battery_discharge_power
+    method: left
+    unit_time: h
+    round: 3

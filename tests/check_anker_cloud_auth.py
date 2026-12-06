@@ -13,7 +13,7 @@ from anker_solix_local.cloud_auth import (
     api_base_for_country,
     async_fetch_user_id,
 )
-from anker_solix_local.config_flow import ConfigFlow
+from anker_solix_local.config_flow import ConfigFlow, OptionsFlow
 
 
 class _FakeResp:
@@ -145,7 +145,26 @@ async def main():
         assert entry["type"] == "create_entry"
         assert entry["data"] == {"address": "30:76:F5:00:00:02", "user_id": "manual-uid", "proxy_source": ""}
 
-    print("PASS: cloud login encryption, region routing, error handling, and config flow discovery/manual paths")
+    # 7. OptionsFlow: bluetooth_proxy allows changing or unpinning proxy_source
+    opt = OptionsFlow()
+    fake_entry = SimpleNamespace(
+        data={"address": "30:76:F5:00:00:01", "user_id": "uid-999", "proxy_source": ""},
+        options={"battery_sign": -1},
+    )
+    opt.handler = "entry-1"
+    opt.hass = SimpleNamespace(
+        config_entries=SimpleNamespace(async_get_known_entry=lambda _id: fake_entry)
+    )
+    with patch("anker_solix_local.config_flow.bluetooth.async_current_scanners", return_value=[fake_scanner]):
+        menu = await opt.async_step_init()
+        assert "bluetooth_proxy" in menu["menu_options"]
+        form = await opt.async_step_bluetooth_proxy()
+        assert form["type"] == "form" and form["step_id"] == "bluetooth_proxy"
+        saved = await opt.async_step_bluetooth_proxy({"proxy_source": "0c:8b:95:00:00:02"})
+        assert saved["type"] == "create_entry"
+        assert saved["data"] == {"battery_sign": -1, "proxy_source": "0C:8B:95:00:00:02"}
+
+    print("PASS: cloud login encryption, region routing, error handling, and config/options flow paths")
 
 
 asyncio.run(main())

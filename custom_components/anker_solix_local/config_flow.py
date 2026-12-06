@@ -19,6 +19,32 @@ DOMAIN = "anker_solix_local"
 _ADVERTISEMENT_UUID = "0000ff09-0000-1000-8000-00805f9b34fb"
 
 
+def _proxy_selector(hass) -> selector.SelectSelector | type[str]:
+    options = [
+        selector.SelectOptionDict(value="", label="Automatic (let Home Assistant choose)")
+    ]
+    seen = set()
+    for scanner in bluetooth.async_current_scanners(hass):
+        if not getattr(scanner, "connectable", True):
+            continue
+        source = str(scanner.source).upper()
+        if source in seen:
+            continue
+        seen.add(source)
+        name = getattr(scanner, "name", "") or source
+        label = f"{name} ({source})" if name != source else source
+        options.append(selector.SelectOptionDict(value=source, label=label))
+    if len(options) == 1:
+        return str
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=options,
+            custom_value=True,
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -101,21 +127,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             options.append(selector.SelectOptionDict(value=addr, label=label))
         return options
 
-    def _connectable_proxies(self) -> list[selector.SelectOptionDict]:
-        options = []
-        seen = set()
-        for scanner in bluetooth.async_current_scanners(self.hass):
-            if not getattr(scanner, "connectable", True):
-                continue
-            source = str(scanner.source).upper()
-            if source in seen:
-                continue
-            seen.add(source)
-            name = getattr(scanner, "name", "") or source
-            label = f"{name} ({source})" if name != source else source
-            options.append(selector.SelectOptionDict(value=source, label=label))
-        return options
-
     async def async_step_device(self, user_input=None):
         errors = {}
         if user_input is not None:
@@ -136,7 +147,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 )
 
         devices = self._discovered_devices()
-        proxies = self._connectable_proxies()
         address_field = (
             selector.SelectSelector(
                 selector.SelectSelectorConfig(
@@ -148,23 +158,12 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if devices
             else str
         )
-        proxy_field = (
-            selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=proxies,
-                    custom_value=True,
-                    mode=selector.SelectSelectorMode.DROPDOWN,
-                )
-            )
-            if proxies
-            else str
-        )
         return self.async_show_form(
             step_id="device",
             errors=errors,
             data_schema=vol.Schema({
                 vol.Required("address"): address_field,
-                vol.Optional("proxy_source", default=""): proxy_field,
+                vol.Optional("proxy_source", default=""): _proxy_selector(self.hass),
             }),
         )
 
@@ -176,7 +175,25 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class OptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["battery_direction", "wifi"])
+        return self.async_show_menu(
+            step_id="init", menu_options=["battery_direction", "bluetooth_proxy", "wifi"]
+        )
+
+    async def async_step_bluetooth_proxy(self, user_input=None):
+        if user_input is not None:
+            proxy_source = user_input.get("proxy_source", "").upper().strip()
+            return self.async_create_entry(
+                title="", data={**self.config_entry.options, "proxy_source": proxy_source}
+            )
+        current = self.config_entry.options.get(
+            "proxy_source", self.config_entry.data.get("proxy_source", "")
+        )
+        return self.async_show_form(
+            step_id="bluetooth_proxy",
+            data_schema=vol.Schema({
+                vol.Optional("proxy_source", default=current): _proxy_selector(self.hass),
+            }),
+        )
 
     async def async_step_battery_direction(self, user_input=None):
         if user_input is not None:

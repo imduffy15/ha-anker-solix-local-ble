@@ -52,7 +52,15 @@
         "title": "Anker X1 settings",
         "menu_options": {
           "battery_direction": "Battery power direction",
+          "bluetooth_proxy": "Bluetooth proxy",
           "wifi": "Change inverter Wi-Fi"
+        }
+      },
+      "bluetooth_proxy": {
+        "title": "Bluetooth proxy pinning",
+        "description": "Pin the X1 connection to a single Bluetooth proxy, or choose Automatic to let Home Assistant select the proxy.",
+        "data": {
+          "proxy_source": "Bluetooth proxy source"
         }
       },
       "battery_direction": {

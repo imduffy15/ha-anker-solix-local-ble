@@ -54,9 +54,12 @@ class X1Coordinator(DataUpdateCoordinator):
         self.control_busy = False
         self.control_tasks = set()
 
+    def _proxy_source(self):
+        return self.entry.options.get("proxy_source", self.entry.data.get("proxy_source", ""))
+
     def _device(self):
         address = self.entry.data["address"]
-        source = self.entry.data.get("proxy_source")
+        source = self._proxy_source()
         candidates = bluetooth.async_scanner_devices_by_address(self.hass, address, connectable=True)
         for candidate in candidates:
             if not source or candidate.scanner.source == source:
@@ -69,7 +72,7 @@ class X1Coordinator(DataUpdateCoordinator):
         def disconnected(client):
             disconnected_callback(client)
             self.hass.loop.call_soon_threadsafe(self._watchdog, None)
-        source = self.entry.data.get("proxy_source")
+        source = self._proxy_source()
         client = await establish_connection(
             pinned_client_class(source) if source else BleakClientWithServiceCache,
             self._device(), "Anker X1 BLE",

@@ -39,8 +39,8 @@ No Anker cloud polling or MQTT is required at runtime.
 
 Any Home Assistant Bluetooth adapter or ESPHome Bluetooth Proxy in range works, but a wired Ethernet **GL.iNet GL-S10** placed near the inverter gives the most reliable connection:
 
-1. For initial serial flashing of a stock GL-S10, follow the [Blakadder GL-S10 guide](https://blakadder.com/gl-s10).
-2. Add [esphome/gl-s10-bt-proxy.yaml](esphome/gl-s10-bt-proxy.yaml) to ESPHome, compile, and flash.
+1. For initial serial flashing of a stock GL-S10, follow the [Blakadder GL-S10 guide](https://blakadder.com/gl-s10), or flash the ready-made GL-S10 Bluetooth Proxy firmware from [ESPHome Projects](https://esphome.io/projects/?type=bluetooth).
+2. If you manage devices in ESPHome Device Builder, use [esphome/gl-s10-bt-proxy.yaml](esphome/gl-s10-bt-proxy.yaml) (official GL-S10 proxy package + local web UI).
 3. Add the device to Home Assistant via the **ESPHome** integration.
 4. Aim for **-75 dBm or better** RSSI at the X1 to avoid transient BLE dropouts.
 
@@ -70,24 +70,33 @@ Copy `custom_components/anker_solix_local` into your Home Assistant `config/cust
    - The integration makes **one** login call to Anker's API to retrieve your owner account ID (`user_id`), then immediately discards your email, password, and cloud token. They are never saved; all runtime communication is strictly local over Bluetooth.
    - If you already have your `user_id` and prefer zero cloud calls, choose **Enter owner account ID manually** instead.
 3. Select your discovered Anker SOLIX X1 from the **Inverter Bluetooth address** dropdown (or enter its MAC manually).
-4. Optionally select your GL-S10 from the **Bluetooth proxy source** dropdown to strictly pin the connection to that proxy (recommended if you have multiple Bluetooth proxies).
+4. Optionally select your GL-S10 from the **Bluetooth proxy source** dropdown to strictly pin the connection to that proxy, or leave it on **Automatic**. You can change or unpin the proxy later under **Configure → Bluetooth proxy**.
 
 > **Note:** The X1 only accepts one active BLE client at a time. Close the official Anker mobile app's local Bluetooth connection while this integration is running.
 
 ### 4. Calibrate Battery Power Sign
 
-The raw battery power sign (`sensor.anker_x1_ble_battery_power_raw`) can vary across firmware/installations:
+`sensor.anker_x1_ble_battery_power` stays `unavailable` until you confirm your inverter's sign convention (it can vary across firmware/installations):
 
-1. Watch `battery_power_raw` during a known discharge (e.g. boiling a kettle) and a known charge.
+1. Watch `sensor.anker_x1_ble_battery_power_raw` during a known discharge (e.g. boiling a kettle) and a known charge.
 2. Open **Settings → Devices & services → Anker SOLIX Local BLE → Configure → Battery power direction** and choose whether positive raw values mean charging (`+1`) or discharging (`-1`).
 3. `sensor.anker_x1_ble_battery_power` then reports normalized **+charging / -discharging** watts.
 
 ### 5. (Optional) Home Assistant Energy Dashboard
 
-[examples/packages/anker_local_energy.yaml](examples/packages/anker_local_energy.yaml) defines five kW template sensors (`Solar`, `Grid Import`, `Grid Export`, `Battery Charge`, `Battery Discharge`) gated on `binary_sensor.anker_x1_ble_telemetry_available`, so BLE dropouts become `unavailable` rather than integrating stale power values. Add a **Riemann sum integral** helper (Left Riemann sum, `kWh`, `hours`) for each kW sensor and select them in the Energy dashboard.
+[examples/packages/anker_local_energy.yaml](examples/packages/anker_local_energy.yaml) is a drop-in package containing 5 kW power templates (gated on `binary_sensor.anker_x1_ble_telemetry_available` so BLE dropouts never integrate stale power) and 5 Riemann sum `kWh` energy sensors (`Solar`, `Grid Import`, `Grid Export`, `Battery Charge`, `Battery Discharge`).
+
+1. Copy [examples/packages/anker_local_energy.yaml](examples/packages/anker_local_energy.yaml) to `config/packages/anker_local_energy.yaml`.
+2. If you do not already use Home Assistant packages, add this to `configuration.yaml`:
+   ```yaml
+   homeassistant:
+     packages: !include_dir_named packages
+   ```
+3. Restart Home Assistant and select the five `Anker X1 Local ... Energy` sensors under **Settings → Dashboards → Energy**.
 
 ## Controls & Safety
 
+- Telemetry and general controls work across regions; the **Country and grid profile** selector is EU-region only and safely refuses writes on non-EU hardware.
 - Every write reads the current setting first, skips unchanged values, sends once, and verifies readback.
 - Multi-property writes (country/grid profile, timezone) are serialized with polling but **not atomic**.
 - **Off-grid mode** islands the inverter, **grid profile** changes grid protection behavior, and **system power** toggles system power. Only change settings you understand.
