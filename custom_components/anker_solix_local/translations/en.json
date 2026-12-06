@@ -3,14 +3,44 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect X1 through Bluetooth",
-        "description": "Local measurements and configuration over Bluetooth. Verify battery direction before enabling normalized battery power.",
+        "title": "Set up Anker SOLIX Local BLE",
+        "description": "Local Bluetooth telemetry and configuration for Anker SOLIX X1. Choose how to provide your Anker owner account ID.",
+        "menu_options": {
+          "cloud_login": "Sign in with Anker account (recommended)",
+          "manual": "Enter owner account ID manually"
+        }
+      },
+      "cloud_login": {
+        "title": "Sign in to Anker",
+        "description": "Used once to look up your owner account ID. Your email, password, and cloud token are never saved — all ongoing communication is strictly local over Bluetooth.",
+        "data": {
+          "email": "Anker account email",
+          "password": "Anker account password",
+          "country": "Country code (2-letter ISO, e.g. IE, GB, DE, US)"
+        }
+      },
+      "manual": {
+        "title": "Enter owner account ID",
+        "description": "Provide your Anker owner account user_id directly without contacting Anker's cloud.",
+        "data": {
+          "user_id": "Anker owner account ID"
+        }
+      },
+      "device": {
+        "title": "Select inverter and Bluetooth proxy",
+        "description": "Choose your Anker SOLIX X1 Bluetooth address. Optionally pin the connection to a specific Bluetooth proxy (recommended if you have multiple proxies).",
         "data": {
           "address": "Inverter Bluetooth address",
-          "user_id": "Anker owner account ID",
-          "proxy_source": "Bluetooth proxy source address (optional)"
+          "proxy_source": "Bluetooth proxy source (optional)"
         }
       }
+    },
+    "error": {
+      "invalid_auth": "Invalid Anker email, password, or country code.",
+      "captcha_required": "Anker requested captcha verification. Try again later or choose manual account ID entry.",
+      "cannot_connect": "Could not reach Anker's login API. Check your internet connection or use manual account ID entry.",
+      "invalid_user_id": "Enter a non-empty Anker owner account ID.",
+      "invalid_address": "Enter a valid inverter Bluetooth MAC address."
     },
     "abort": {
       "already_configured": "This inverter is already configured."
