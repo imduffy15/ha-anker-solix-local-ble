@@ -1,0 +1,11 @@
+scan_wifi:
+  name: Scan Wi-Fi networks
+  description: Scan nearby Wi-Fi networks from the inverter over Bluetooth. Telemetry may briefly pause during the scan. Returns nearby networks without changing the current Wi-Fi connection.
+  fields:
+    entry_id:
+      name: Integration
+      description: Optional when only one Anker SOLIX Local BLE integration is configured.
+      required: false
+      selector:
+        config_entry:
+          integration: anker_solix_local

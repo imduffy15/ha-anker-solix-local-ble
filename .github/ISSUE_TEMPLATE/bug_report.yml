@@ -1,0 +1,79 @@
+name: Bug report
+description: Report a bug, connection failure, or unexpected entity behavior
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue! Before submitting, please check the [Troubleshooting Guide](https://github.com/imduffy15/ha-anker-solix-local-ble/blob/main/docs/troubleshooting.md) — especially closing the official Anker mobile app's local Bluetooth session and checking Bluetooth RSSI.
+
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+      placeholder: "e.g. 2026.2.3 (HAOS)"
+    validations:
+      required: true
+
+  - type: input
+    id: integration_version
+    attributes:
+      label: Integration version
+      placeholder: "e.g. v0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: hardware
+    attributes:
+      label: Anker SOLIX hardware & firmware
+      placeholder: "e.g. Anker SOLIX X1 (A5102 PCS + 2x battery packs), EU region"
+    validations:
+      required: true
+
+  - type: input
+    id: proxy
+    attributes:
+      label: Bluetooth adapter / proxy & RSSI
+      placeholder: "e.g. GL.iNet GL-S10 (Ethernet), RSSI -68 dBm, pinned"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly, including what you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: false
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics & debug logs
+      description: |
+        Download diagnostics from **Settings → Devices & services → Anker SOLIX Local BLE → ⋮ → Download diagnostics** (your owner account ID, MAC addresses, Wi-Fi SSID, and pack serials are automatically redacted) and attach the JSON file or paste relevant debug logs here.
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-flight checks
+      options:
+        - label: I have closed the official Anker mobile app's local Bluetooth session (the X1 only accepts one BLE client at a time).
+          required: false
+        - label: I have checked that no passwords or personal account IDs appear in the logs I am sharing.
+          required: true

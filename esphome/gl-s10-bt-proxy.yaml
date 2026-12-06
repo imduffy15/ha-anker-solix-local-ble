@@ -1,0 +1,70 @@
+# GL.iNet GL-S10 Ethernet Bluetooth Proxy — Appliance Configuration
+#
+# Plug-and-play wired Ethernet Bluetooth proxy for Anker SOLIX Local BLE.
+# Adopting into ESPHome Device Builder is optional (dashboard_import is enabled):
+#   - Plug in Ethernet -> auto-discovered by Home Assistant via mDNS
+#   - Open the device IP in a browser for the offline-capable v3 Web UI & OTA
+#   - 4 active Bluetooth connection slots
+#
+# Hardware revisions:
+#   - v2.1+ / v2.3+ (default): Uses the IP101 PHY with external clock on GPIO0,
+#     configured natively by the imported package below (no gl-s10-idf-patch needed).
+#   - v1.0 (older): Uses the LAN8720 PHY. Uncomment the `ethernet:` block below
+#     to override the package default.
+#
+# Initial serial flashing guide: https://blakadder.com/gl-s10
+
+substitutions:
+  name: gl-s10-bt-proxy
+  friendly_name: Anker SOLIX Bluetooth Proxy
+
+packages:
+  esphome.bluetooth-proxy: github://esphome/bluetooth-proxies/gl-inet/gl-s10.yaml@main
+
+# Uncomment ONLY for older GL-S10 v1.0 boards (LAN8720 Ethernet PHY):
+# ethernet:
+#   type: LAN8720
+#   mdc_pin: GPIO23
+#   mdio_pin: GPIO18
+#   clk:
+#     pin: GPIO17
+#     mode: CLK_OUT
+#   phy_addr: 1
+#   power_pin: GPIO5
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  name_add_mac_suffix: true
+  project:
+    name: imduffy15.anker-solix-gl-s10
+    version: "1.0.0"
+
+dashboard_import:
+  package_import_url: github://imduffy15/ha-anker-solix-local-ble/esphome/gl-s10-bt-proxy.yaml@main
+  import_full_config: false
+
+ota:
+  - platform: web_server
+
+web_server:
+  version: 3
+  local: true
+
+button:
+  - platform: restart
+    name: Restart
+
+sensor:
+  - platform: uptime
+    name: Uptime
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: ethernet_info
+    ip_address:
+      name: IP Address
+    mac_address:
+      name: Ethernet MAC Address
+  - platform: version
+    name: ESPHome Version

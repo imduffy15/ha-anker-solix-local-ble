@@ -1,0 +1,33 @@
+{
+  "domain": "anker_solix_local",
+  "name": "Anker SOLIX Local BLE",
+  "bluetooth": [
+    {
+      "connectable": true,
+      "service_uuid": "8c850001-0302-41c5-b46e-cf057c562025"
+    },
+    {
+      "connectable": true,
+      "service_uuid": "0000ff09-0000-1000-8000-00805f9b34fb"
+    }
+  ],
+  "categories": [
+    "energy.solar_batteries"
+  ],
+  "codeowners": [
+    "@imduffy15"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "bluetooth_adapters"
+  ],
+  "documentation": "https://github.com/imduffy15/ha-anker-solix-local-ble",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/imduffy15/ha-anker-solix-local-ble/issues",
+  "loggers": [
+    "bleak_retry_connector"
+  ],
+  "requirements": [],
+  "version": "0.1.0"
+}

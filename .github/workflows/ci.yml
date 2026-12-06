@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - name: Install dev and Home Assistant test dependencies
+        run: |
+          uv venv
+          uv pip install \
+            pytest-homeassistant-custom-component \
+            aiousbwatcher \
+            pyserial \
+            bleak \
+            bleak-retry-connector \
+            habluetooth \
+            tzdata \
+            pyyaml \
+            ruff \
+            mypy
+      - name: Ruff lint
+        run: .venv/bin/ruff check custom_components tests
+      - name: Ruff format check
+        run: .venv/bin/ruff format --check custom_components tests
+      - name: Mypy type check
+        run: .venv/bin/mypy
+      - name: Compile Python sources
+        run: .venv/bin/python -m compileall -q custom_components tests
+      - name: Run pytest with coverage
+        run: .venv/bin/pytest --cov --cov-report=term-missing
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hacs/action@main
+        with:
+          category: integration
+          ignore: brands

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting Guide
+    url: https://github.com/imduffy15/ha-anker-solix-local-ble/blob/main/docs/troubleshooting.md
+    about: Common BLE proxy, RSSI, authentication, and Energy dashboard fixes
+  - name: Protocol & Architecture Notes
+    url: https://github.com/imduffy15/ha-anker-solix-local-ble/blob/main/docs/protocol.md
+    about: Wire format, ECDH/AES-GCM handshake, registers, and safety model

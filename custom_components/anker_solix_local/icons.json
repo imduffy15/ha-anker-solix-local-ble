@@ -1,0 +1,127 @@
+{
+  "entity": {
+    "select": {
+      "shift_mode": {
+        "default": "mdi:tune"
+      },
+      "modbus_choose": {
+        "default": "mdi:lan"
+      },
+      "modbus_baud_rate": {
+        "default": "mdi:serial-port"
+      },
+      "heat_pump_mode": {
+        "default": "mdi:heat-pump"
+      },
+      "grid_profile": {
+        "default": "mdi:transmission-tower"
+      },
+      "time_zone_setting": {
+        "default": "mdi:map-clock"
+      }
+    },
+    "number": {
+      "battery_reserve": {
+        "default": "mdi:battery-charging-medium"
+      },
+      "peak_shaving_value": {
+        "default": "mdi:chart-bell-curve-cumulative"
+      },
+      "modbus_port": {
+        "default": "mdi:lan"
+      },
+      "modbus_slave_id": {
+        "default": "mdi:serial-port"
+      },
+      "heat_pump_active_rate_power": {
+        "default": "mdi:heat-pump"
+      },
+      "heat_pump_active_time": {
+        "default": "mdi:heat-pump"
+      },
+      "heat_pump_starting_protection_delay": {
+        "default": "mdi:heat-pump"
+      },
+      "software_power_export_limit_input": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "hardware_power_export_limit_input": {
+        "default": "mdi:transmission-tower-export"
+      }
+    },
+    "switch": {
+      "grid_charging": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "peak_shaving": {
+        "default": "mdi:chart-bell-curve-cumulative"
+      },
+      "manual_backup_power_enable": {
+        "default": "mdi:battery-clock"
+      },
+      "auto_disaster": {
+        "default": "mdi:weather-lightning-rainy"
+      },
+      "heat_pump_s_g_enable": {
+        "default": "mdi:heat-pump"
+      },
+      "heat_pump_work": {
+        "default": "mdi:heat-pump"
+      },
+      "software_power_export_limit_enable": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "hardware_power_export_limit_enable": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "power_on_or_off": {
+        "default": "mdi:power"
+      }
+    },
+    "text": {
+      "modbus_i_p": {
+        "default": "mdi:ip-network"
+      }
+    },
+    "sensor": {
+      "grid_profile": {
+        "default": "mdi:transmission-tower"
+      },
+      "wifi_ssid": {
+        "default": "mdi:wifi"
+      },
+      "sample_count": {
+        "default": "mdi:counter"
+      },
+      "connection_count": {
+        "default": "mdi:bluetooth-connect"
+      },
+      "failure_count": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "solar_power_w": {
+        "default": "mdi:solar-power"
+      },
+      "grid_import_power": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "grid_export_power": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "battery_charge_power": {
+        "default": "mdi:battery-arrow-up"
+      },
+      "battery_discharge_power": {
+        "default": "mdi:battery-arrow-down"
+      },
+      "load_power_w": {
+        "default": "mdi:home-lightning-bolt"
+      }
+    }
+  },
+  "services": {
+    "scan_wifi": {
+      "service": "mdi:wifi-refresh"
+    }
+  }
+}
