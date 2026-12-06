@@ -1,6 +1,9 @@
 {
   "domain": "anker_solix_local",
   "name": "Anker SOLIX Local BLE",
+  "categories": [
+    "energy.solar_batteries"
+  ],
   "codeowners": [
     "@imduffy15"
   ],

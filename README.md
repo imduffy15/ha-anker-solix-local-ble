@@ -25,7 +25,7 @@ No Anker cloud polling or MQTT is required at runtime once you have your owner a
 
 ## Repository Contents
 
-- `custom_components/anker_solix_local/` — Home Assistant custom integration (HACS-compatible) and vendored async `ble/` library.
+- `custom_components/anker_solix_local/` — Home Assistant custom integration (Marketplace & HACS compatible) and vendored async `ble/` library.
 - `esphome/gl-s10-bt-proxy.yaml` — Companion ESPHome configuration for the **GL.iNet GL-S10** Ethernet Bluetooth proxy.
 - `examples/packages/anker_local_energy.yaml` — Optional Home Assistant package providing kW template sensors gated on `telemetry_available` for the Energy dashboard.
 - `docs/protocol.md` — Wire protocol, handshake, telemetry, control safety, and proxy-pinning notes.
@@ -54,7 +54,14 @@ Follow these steps to reproduce the complete local BLE setup (GL-S10 Ethernet Bl
 
 ### 3. Install the Integration
 
-#### Via HACS (Recommended)
+#### Via Home Assistant Marketplace (Recommended, HA 2026.11+)
+
+1. Open **Settings → Marketplace** in Home Assistant.
+2. Select **Add from link** in the upper-right corner.
+3. Enter `https://github.com/imduffy15/ha-anker-solix-local-ble` (or `imduffy15/ha-anker-solix-local-ble`) and click **Add**.
+4. Open **Anker SOLIX Local BLE** from the Marketplace list and click **Install** (restart Home Assistant if prompted).
+
+#### Via HACS (HA < 2026.11)
 
 1. Open **HACS → Integrations → ⋮ → Custom repositories**.
 2. Add `https://github.com/imduffy15/ha-anker-solix-local-ble` with category **Integration**.
