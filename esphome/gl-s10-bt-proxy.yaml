@@ -4,7 +4,13 @@
 # Adopting into ESPHome Device Builder is optional (dashboard_import is enabled):
 #   - Plug in Ethernet -> auto-discovered by Home Assistant via mDNS
 #   - Open the device IP in a browser for the offline-capable v3 Web UI & OTA
-#   - 4 active Bluetooth connection slots (IP101 Ethernet PHY, GL-S10 v2.3+)
+#   - 4 active Bluetooth connection slots
+#
+# Hardware revisions:
+#   - v2.1+ / v2.3+ (default): Uses the IP101 PHY with external clock on GPIO0,
+#     configured natively by the imported package below (no gl-s10-idf-patch needed).
+#   - v1.0 (older): Uses the LAN8720 PHY. Uncomment the `ethernet:` block below
+#     to override the package default.
 #
 # Initial serial flashing guide: https://blakadder.com/gl-s10
 
@@ -14,6 +20,17 @@ substitutions:
 
 packages:
   esphome.bluetooth-proxy: github://esphome/bluetooth-proxies/gl-inet/gl-s10.yaml@main
+
+# Uncomment ONLY for older GL-S10 v1.0 boards (LAN8720 Ethernet PHY):
+# ethernet:
+#   type: LAN8720
+#   mdc_pin: GPIO23
+#   mdio_pin: GPIO18
+#   clk:
+#     pin: GPIO17
+#     mode: CLK_OUT
+#   phy_addr: 1
+#   power_pin: GPIO5
 
 esphome:
   name: ${name}

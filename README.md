@@ -57,8 +57,8 @@ Any Home Assistant Bluetooth adapter or ESPHome Bluetooth Proxy in range works, 
    - [ESPHome Devices: GL.iNet GL-S10](https://devices.esphome.io/devices/gl-inet-gl-s10) — hardware revisions (v2.3+ IP101 vs v1.0 LAN8720)
    - [ESPHome Bluetooth Proxy Web Installer](https://esphome.io/projects/?type=bluetooth) — one-click browser flashing once wired in download mode
 2. Choose the ESPHome configuration that fits your wiring:
-   - **Wired Ethernet (recommended)**: [esphome/gl-s10-bt-proxy.yaml](esphome/gl-s10-bt-proxy.yaml) — plug in Ethernet and Home Assistant auto-discovers **Anker SOLIX Bluetooth Proxy** via mDNS (4 active BLE slots).
-   - **Wi-Fi (no Ethernet near inverter)**: [esphome/gl-s10-bt-proxy-wifi.yaml](esphome/gl-s10-bt-proxy-wifi.yaml) — zero YAML secrets; configure Wi-Fi via **Improv Serial** (browser over USB), **Improv BLE**, or the fallback **Captive Portal** hotspot.
+   - **Wired Ethernet (recommended)**: [esphome/gl-s10-bt-proxy.yaml](esphome/gl-s10-bt-proxy.yaml) — plug in Ethernet and Home Assistant auto-discovers **Anker SOLIX Bluetooth Proxy** via mDNS (4 active BLE slots). Configured for **v2.x (`IP101`)** boards natively (no `gl-s10-idf-patch` needed); older **v1.0 (`LAN8720`)** owners just uncomment the `ethernet:` override at the top of the file.
+   - **Wi-Fi (no Ethernet near inverter)**: [esphome/gl-s10-bt-proxy-wifi.yaml](esphome/gl-s10-bt-proxy-wifi.yaml) — zero YAML secrets; configure Wi-Fi via **Improv Serial** (browser over USB), **Improv BLE**, or the fallback **Captive Portal** hotspot (works on all GL-S10 hardware revisions).
 3. Accept the discovered **ESPHome** device in Home Assistant (no ESPHome Device Builder required).
 4. Aim for **-75 dBm or better** RSSI at the X1 to avoid transient BLE dropouts.
 
