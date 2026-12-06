@@ -51,7 +51,11 @@ No Anker cloud polling or MQTT is required at runtime.
 
 Any Home Assistant Bluetooth adapter or ESPHome Bluetooth Proxy in range works, but a **GL.iNet GL-S10** placed near the inverter gives the most reliable connection. Adopting it into ESPHome Device Builder is **optional** — both configurations below behave like standalone appliances with an offline-capable v3 Web UI, browser OTA updates, and `dashboard_import`:
 
-1. For initial serial flashing of a stock GL-S10, follow the [Blakadder GL-S10 guide](https://blakadder.com/gl-s10), or flash the ready-made GL-S10 Bluetooth Proxy firmware from [ESPHome Projects](https://esphome.io/projects/?type=bluetooth).
+1. **Initial flash of a stock GL-S10** (the external USB port is power-only, so the first flash uses a 3.3 V USB-to-TTL serial adapter inside the case):
+   - [Blakadder GL-S10 Teardown & Flashing Guide](https://blakadder.com/gl-s10/) — opening the case and wiring TX/RX/GND
+   - [Official GL.iNet GL-S10 Flash Guide](https://docs.gl-inet.com/iot/en/ble_proxy/gl-s10/user_manual/flash_guide/) — UART pins and download-mode button
+   - [ESPHome Devices: GL.iNet GL-S10](https://devices.esphome.io/devices/gl-inet-gl-s10) — hardware revisions (v2.3+ IP101 vs v1.0 LAN8720)
+   - [ESPHome Bluetooth Proxy Web Installer](https://esphome.io/projects/?type=bluetooth) — one-click browser flashing once wired in download mode
 2. Choose the ESPHome configuration that fits your wiring:
    - **Wired Ethernet (recommended)**: [esphome/gl-s10-bt-proxy.yaml](esphome/gl-s10-bt-proxy.yaml) — plug in Ethernet and Home Assistant auto-discovers **Anker SOLIX Bluetooth Proxy** via mDNS (4 active BLE slots).
    - **Wi-Fi (no Ethernet near inverter)**: [esphome/gl-s10-bt-proxy-wifi.yaml](esphome/gl-s10-bt-proxy-wifi.yaml) — zero YAML secrets; configure Wi-Fi via **Improv Serial** (browser over USB), **Improv BLE**, or the fallback **Captive Portal** hotspot.
