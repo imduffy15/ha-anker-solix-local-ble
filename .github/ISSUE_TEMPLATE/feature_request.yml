@@ -1,0 +1,28 @@
+name: Feature or hardware support request
+description: Request a new entity, control, or support for another Anker SOLIX hardware variant
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to accomplish?
+      description: Describe the use case, automation, or hardware variant.
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: If you know the relevant BLE register, Home Assistant entity type, or desired behavior, share it here.
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context / diagnostics
+      description: Attach redacted diagnostics or protocol notes if applicable.
+    validations:
+      required: false

@@ -1,6 +1,7 @@
 {
   "title": "Anker SOLIX Local BLE",
   "config": {
+    "flow_title": "{name}",
     "step": {
       "user": {
         "title": "Set up Anker SOLIX Local BLE",
@@ -33,17 +34,45 @@
           "address": "Inverter Bluetooth address",
           "proxy_source": "Bluetooth proxy source (optional)"
         }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate Anker SOLIX Local BLE",
+        "description": "The inverter rejected the configured owner account ID. Choose how to provide the updated owner account ID.",
+        "menu_options": {
+          "cloud_login": "Sign in with Anker account (recommended)",
+          "manual": "Enter owner account ID manually"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Anker SOLIX Local BLE",
+        "description": "Update the inverter Bluetooth address, Bluetooth proxy pinning, or owner account ID.",
+        "menu_options": {
+          "reconfigure_device": "Update Bluetooth address or proxy",
+          "cloud_login": "Sign in with Anker account to refresh owner ID",
+          "manual": "Enter owner account ID manually"
+        }
+      },
+      "reconfigure_device": {
+        "title": "Update inverter and Bluetooth proxy",
+        "description": "Change the inverter Bluetooth address or pin the connection to a specific Bluetooth proxy.",
+        "data": {
+          "address": "Inverter Bluetooth address",
+          "proxy_source": "Bluetooth proxy source (optional)"
+        }
       }
     },
     "error": {
       "invalid_auth": "Invalid Anker email, password, or country code.",
       "captcha_required": "Anker requested captcha verification. Try again later or choose manual account ID entry.",
       "cannot_connect": "Could not reach Anker's login API. Check your internet connection or use manual account ID entry.",
-      "invalid_user_id": "Enter a non-empty Anker owner account ID.",
-      "invalid_address": "Enter a valid inverter Bluetooth MAC address."
+      "invalid_user_id": "Enter a valid non-empty Anker owner account ID (up to 255 bytes).",
+      "invalid_address": "Enter a valid Bluetooth MAC address (for example AA:BB:CC:DD:EE:FF)."
     },
     "abort": {
-      "already_configured": "This inverter is already configured."
+      "already_configured": "This inverter is already configured.",
+      "invalid_address": "The discovered Bluetooth device does not have a valid address.",
+      "reauth_successful": "Reauthentication succeeded.",
+      "reconfigure_successful": "Configuration updated successfully."
     }
   },
   "options": {
@@ -79,6 +108,9 @@
       }
     },
     "error": {
+      "invalid_ssid": "Network name (SSID) must be 1 to 32 UTF-8 bytes without NUL characters.",
+      "invalid_password": "Wi-Fi password must be at most 64 UTF-8 bytes without NUL characters.",
+      "not_loaded": "The integration is not currently loaded. Reload it and try again.",
       "wifi_outcome_unknown": "The request could not be verified. The inverter may have applied it. Check its connection before submitting again."
     },
     "abort": {

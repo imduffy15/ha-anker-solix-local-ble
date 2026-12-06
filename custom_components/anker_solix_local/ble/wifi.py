@@ -61,15 +61,19 @@ def decode_scan_page(payload: bytes) -> tuple[list[WifiNetwork], bool]:
             if len(data) < 2 or data[0] != tag or len(data) < data[1] + 2:
                 raise ProtocolError("Truncated or invalid Wi-Fi scan record")
             size = data[1]
-            values.append(data[2:2 + size])
-            data = data[2 + size:]
+            values.append(data[2 : 2 + size])
+            data = data[2 + size :]
         ssid, rssi, authentication, encryption = values
         if len(ssid) > 32 or any(len(v) != 1 for v in values[1:]):
             raise ProtocolError("Invalid Wi-Fi scan field length")
-        networks.append(WifiNetwork(
-            ssid.decode("utf-8", errors="replace"),
-            int.from_bytes(rssi, signed=True), authentication[0], encryption[0],
-        ))
+        networks.append(
+            WifiNetwork(
+                ssid.decode("utf-8", errors="replace"),
+                int.from_bytes(rssi, signed=True),
+                authentication[0],
+                encryption[0],
+            )
+        )
     return networks, final
 
 

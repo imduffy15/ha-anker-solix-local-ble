@@ -3,11 +3,13 @@
 import asyncio
 from collections.abc import Callable
 import logging
+from typing import Any
+
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .errors import DisconnectedError, ProtocolError, RequestTimeout
-from .protocol import AAD, BOOTSTRAP_IV, BOOTSTRAP_KEY, Frame, Framer, WRITE_UUID
+from .protocol import AAD, BOOTSTRAP_IV, BOOTSTRAP_KEY, WRITE_UUID, Frame, Framer
 
 _LOG = logging.getLogger(__name__)
 
@@ -22,20 +24,25 @@ class Transport:
     """
 
     def __init__(
-        self, client, *, timeout: float = 15, chunk_size: int = 244,
+        self,
+        client: Any,
+        *,
+        timeout: float = 15,
+        chunk_size: int = 244,
         on_notification: Callable[[Frame], None] | None = None,
-    ):
+    ) -> None:
         if timeout <= 0 or not 1 <= chunk_size <= 244:
             raise ValueError("Invalid timeout or chunk size")
         self.client = client
         self.timeout, self.chunk_size = timeout, chunk_size
         self._key, self._iv = BOOTSTRAP_KEY, BOOTSTRAP_IV
+        self._cipher: AESGCM | None = AESGCM(self._key)
         self._framer = Framer()
         self._lock = asyncio.Lock()
-        self._pending = None
-        self._expected = None
-        self._matcher = None
-        self._response_complete = None
+        self._pending: asyncio.Future[bytes] | None = None
+        self._expected: tuple[int, int] | None = None
+        self._matcher: Callable[[bytes], bool] | None = None
+        self._response_complete: Callable[[bytes], bool] | None = None
         self._on_notification = on_notification
         self._closed = False
 
@@ -43,6 +50,7 @@ class Transport:
         if len(key) != 16 or len(iv) != 12:
             raise ValueError("X1 requires a 16-byte key and 12-byte IV")
         self._key, self._iv = key, iv
+        self._cipher = AESGCM(key)
 
     @property
     def closed(self) -> bool:
@@ -51,18 +59,19 @@ class Transport:
     def close(self, error: Exception | None = None) -> None:
         self._closed = True
         self._key, self._iv = b"", b""
+        self._cipher = None
         if self._pending is not None and not self._pending.done():
             self._pending.set_exception(
                 error or DisconnectedError("Bluetooth session disconnected")
             )
 
-    def notify(self, _characteristic, data: bytearray) -> None:
-        if self._closed:
+    def notify(self, _characteristic: Any, data: bytearray) -> None:
+        if self._closed or self._cipher is None:
             return
         try:
             for wire in self._framer.feed(bytes(data)):
                 payload = (
-                    AESGCM(self._key).decrypt(self._iv, wire.payload, AAD)
+                    self._cipher.decrypt(self._iv, wire.payload, AAD)
                     if wire.encrypted
                     else wire.payload
                 )
@@ -83,9 +92,13 @@ class Transport:
                 # Status failures need to reach the caller even without a transaction.
                 if matching and self._matcher is not None and payload[:1] == b"\x00":
                     matching = self._matcher(payload)
-                if matching and self._pending is not None and not self._pending.done():
-                    if self._response_complete is None or self._response_complete(payload):
-                        self._pending.set_result(payload)
+                if (
+                    matching
+                    and self._pending is not None
+                    and not self._pending.done()
+                    and (self._response_complete is None or self._response_complete(payload))
+                ):
+                    self._pending.set_result(payload)
         except (ProtocolError, InvalidTag, ValueError):
             self.close(ProtocolError("Invalid notification framing or authentication"))
 
@@ -102,7 +115,7 @@ class Transport:
         if timeout is not None and timeout <= 0:
             raise ValueError("Request timeout must be positive")
         async with self._lock:
-            if self._closed:
+            if self._closed or self._cipher is None:
                 raise DisconnectedError("Reconnect before sending another request")
             if opcode & 0x4800:
                 raise ValueError("Request opcode contains response/encryption flags")
@@ -112,13 +125,15 @@ class Transport:
             response = "write-without-response" not in char.properties
             if response and "write" not in char.properties:
                 raise ProtocolError("Anker characteristic is not writable")
-            limit = self.client.mtu_size - 3 if response else char.max_write_without_response_size
+            if response:
+                mtu = getattr(self.client, "mtu_size", None)
+                limit = (mtu - 3) if isinstance(mtu, int) else 0
+            else:
+                limit = char.max_write_without_response_size or 0
             chunk_size = min(limit, self.chunk_size)
             if chunk_size < 1:
                 raise ProtocolError("Invalid GATT write limit")
-            wire = Frame(
-                function, opcode, AESGCM(self._key).encrypt(self._iv, payload, AAD)
-            ).encode()
+            wire = Frame(function, opcode, self._cipher.encrypt(self._iv, payload, AAD)).encode()
             _LOG.debug(
                 "TX function=%02x opcode=%04x bytes=%d chunk=%d",
                 function,
@@ -126,7 +141,8 @@ class Transport:
                 len(wire),
                 chunk_size,
             )
-            self._pending = asyncio.get_running_loop().create_future()
+            pending: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
+            self._pending = pending
             self._expected = (function, opcode | 0x0800)
             self._matcher = matcher
             self._response_complete = response_complete
@@ -138,7 +154,7 @@ class Transport:
                         )
                         if offset + chunk_size < len(wire):
                             await asyncio.sleep(0.03)
-                    return await self._pending
+                    return await pending
             except TimeoutError as exc:
                 self.close()
                 raise RequestTimeout(
@@ -148,9 +164,9 @@ class Transport:
                 self.close()
                 raise
             finally:
-                if self._pending.done() and not self._pending.cancelled():
-                    self._pending.exception()  # consume any close error after a GATT failure
-                elif not self._pending.done():
-                    self._pending.cancel()
+                if pending.done() and not pending.cancelled():
+                    pending.exception()  # consume any close error after a GATT failure
+                elif not pending.done():
+                    pending.cancel()
                 self._pending = self._expected = self._matcher = None
                 self._response_complete = None

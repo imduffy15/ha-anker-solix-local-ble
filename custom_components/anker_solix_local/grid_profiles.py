@@ -25,14 +25,13 @@ GRID_PROFILES = {
     "Vietnam / IEC61727(50hz)": {"country": 31, "region": 1, "profile": 29},
 }
 
-_COUNTRY_NAMES = {
-    row["country"]: label.split(" / ", 1)[0]
-    for label, row in GRID_PROFILES.items()
-}
+_COUNTRY_NAMES = {row["country"]: label.split(" / ", 1)[0] for label, row in GRID_PROFILES.items()}
 
 
 def country_name(code: int | None) -> str | None:
     """Resolve an Anker country code to its catalogue name, or None if unknown."""
+    if code is None:
+        return None
     return _COUNTRY_NAMES.get(code)
 
 

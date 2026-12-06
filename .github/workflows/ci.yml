@@ -2,38 +2,55 @@ name: CI
 
 on:
   push:
+    branches:
+      - main
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
 jobs:
-  lint:
+  lint-and-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.13"
+      - name: Install dev and Home Assistant test dependencies
+        run: |
+          uv venv
+          uv pip install \
+            homeassistant \
+            aiousbwatcher \
+            pyserial \
+            bleak \
+            bleak-retry-connector \
+            habluetooth \
+            cryptography \
+            aiohttp \
+            voluptuous \
+            tzdata \
+            pyyaml \
+            pytest \
+            pytest-asyncio \
+            pytest-cov \
+            ruff \
+            mypy
+      - name: Ruff lint
+        run: .venv/bin/ruff check custom_components tests
+      - name: Ruff format check
+        run: .venv/bin/ruff format --check custom_components tests
+      - name: Mypy type check
+        run: .venv/bin/mypy
       - name: Compile Python sources
-        run: python -m compileall -q custom_components tests
-      - name: Validate JSON files
-        run: |
-          python - <<'EOF'
-          import json, pathlib
-          for path in pathlib.Path(".").rglob("*.json"):
-              json.loads(path.read_text(encoding="utf-8"))
-              print(f"OK {path}")
-          EOF
-      - name: Validate YAML files
-        run: |
-          pip install -q pyyaml
-          python - <<'EOF'
-          import pathlib, yaml
-          class Loader(yaml.SafeLoader):
-              pass
-          Loader.add_constructor("!lambda", lambda loader, node: loader.construct_scalar(node))
-          for path in list(pathlib.Path("custom_components").rglob("*.yaml")) + list(pathlib.Path("esphome").rglob("*.yaml")) + list(pathlib.Path("examples").rglob("*.yaml")):
-              yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
-              print(f"OK {path}")
-          EOF
+        run: .venv/bin/python -m compileall -q custom_components tests
+      - name: Run pytest with coverage
+        run: .venv/bin/pytest --cov --cov-report=term-missing
 
   hassfest:
     runs-on: ubuntu-latest

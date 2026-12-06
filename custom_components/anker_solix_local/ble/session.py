@@ -1,8 +1,9 @@
 """X1 secure session negotiation and authentication."""
 
-from datetime import datetime
 from dataclasses import dataclass, field
+from datetime import datetime
 import struct
+
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 

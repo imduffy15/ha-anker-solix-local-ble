@@ -36,6 +36,7 @@ class Readings:
     grid_to_ev_charger_power: int | None = None
     battery_to_ev_charger_power: int | None = None
 
+
 # The mode byte is part of the identity: mode 2 uses these codes for settings.
 _FIELDS = {
     0x0034: ("solar_to_load_power", "uint32"),
@@ -49,7 +50,6 @@ _FIELDS = {
     0x00A1: ("solar_to_ev_charger_power", "uint32"),
     0x00A3: ("grid_to_ev_charger_power", "uint32"),
     0x00A5: ("battery_to_ev_charger_power", "uint32"),
-
     0x0005: ("soc_percent", "unsigned"),
     0x0032: ("solar_power_w", "float"),
     0x003A: ("battery_power_w", "signed"),
@@ -66,12 +66,16 @@ READING_PROPERTIES = tuple(
 
 
 def readings_from_properties(properties: list[PropertyValue]) -> Readings:
-    values = {}
+    values: dict[str, int | float] = {}
     for prop in properties:
-        name, encoding = _FIELDS[prop.property.code]
+        field_info = _FIELDS.get(prop.property.code)
+        if field_info is None:
+            raise ProtocolError(f"Unknown measurement property 0x{prop.property.code:04x}")
+        name, encoding = field_info
         if name in values:
             raise ProtocolError("Duplicate measurement")
         raw = prop.raw
+        number: int | float
         if encoding == "float":
             if len(raw) != 4:
                 raise ProtocolError("Invalid float measurement length")
@@ -87,4 +91,4 @@ def readings_from_properties(properties: list[PropertyValue]) -> Readings:
                 if not 0 <= number <= 100:
                     raise ProtocolError("SOC outside 0..100 percent")
         values[name] = number
-    return Readings(**values)
+    return Readings(**values)  # type: ignore[arg-type]

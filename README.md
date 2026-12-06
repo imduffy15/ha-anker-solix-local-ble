@@ -8,42 +8,53 @@
   <a href="https://github.com/imduffy15/ha-anker-solix-local-ble/releases/latest"><img src="https://img.shields.io/github/v/release/imduffy15/ha-anker-solix-local-ble?color=00A9E0&style=flat-square" alt="Latest Release"></a>
   <a href="https://github.com/imduffy15/ha-anker-solix-local-ble/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/imduffy15/ha-anker-solix-local-ble/ci.yml?branch=main&style=flat-square" alt="CI"></a>
   <a href="https://www.home-assistant.io/integrations/marketplace/"><img src="https://img.shields.io/badge/Home%20Assistant-Marketplace-00A9E0?style=flat-square" alt="Home Assistant Marketplace"></a>
+  <a href="https://hacs.xyz/"><img src="https://img.shields.io/badge/HACS-Custom-00A9E0?style=flat-square" alt="HACS"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/imduffy15/ha-anker-solix-local-ble?color=00A9E0&style=flat-square" alt="MIT License"></a>
 </p>
 
-Local Bluetooth Low Energy (BLE) telemetry and configuration for the **Anker SOLIX X1** hybrid inverter/battery system (tested on A5102 PCS + battery packs), together with a ready-to-flash **GL.iNet GL-S10** ESPHome Bluetooth proxy configuration.
+Local Bluetooth Low Energy (BLE) telemetry and configuration for the **Anker SOLIX X1** hybrid inverter/battery system (tested on A5102 PCS + battery packs), together with appliance-ready **GL.iNet GL-S10** ESPHome Bluetooth proxy configurations.
 
-No Anker cloud polling or MQTT is required at runtime.
+**No Anker cloud polling or MQTT is required at runtime.**
 
-## What You Get
+## Highlights
 
-- **~5-second local telemetry** over one persistent, encrypted (P-256 ECDH + AES-GCM) BLE session via Home Assistant Bluetooth or an ESPHome Bluetooth Proxy.
-- **110+ sensors**:
+- **~5-second encrypted local telemetry** over one persistent P-256 ECDH + AES-GCM BLE session via Home Assistant Bluetooth or an ESPHome Bluetooth Proxy.
+- **Bluetooth auto-discovery, Reconfigure & Reauth**: Home Assistant discovers nearby X1 inverters automatically, triggers reauthentication cleanly if the inverter rejects an owner ID, and supports in-place reconfiguration without losing history.
+- **110+ sensors** (with clean defaults — low-level raw registers stay disabled by default until enabled on demand):
   - Battery SOC, raw & sign-normalized battery power, solar power, grid power, load power, daily/total solar energy.
   - 11 power-flow sensors (`solar→load/battery/grid`, `battery→load/grid`, `grid→battery/load`, and Anker EV charger flows).
   - Inverter PCS AC voltage/current, PV1/PV2 MPPT voltage/current, and per-battery-pack voltage/current keyed by pack serial.
-  - EU grid profile & country, Wi-Fi SSID, BLE RSSI at connection, connection/sample/failure counters, and 70+ diagnostic registers.
+  - EU grid profile & country, Wi-Fi SSID, BLE RSSI (with long-term statistics), connection/sample/failure counters, and status diagnostics.
 - **Freshness watchdog & value retention**:
-  - `binary_sensor.anker_x1_ble_telemetry_available` drops to `off` on disconnect or after 20 s without a battery sample.
+  - `binary_sensor.anker_x1_ble_telemetry_available` drops to `off` immediately on disconnect or after 20 s without a battery sample.
   - Sensors retain their last valid reading across transient BLE dropouts (`telemetry_fresh` and `value_retained` attributes) so UI graphs stay continuous, while automations and Energy templates gate on `telemetry_available`.
-- **25 configuration controls** (under Device → Configuration):
+- **25 verified configuration controls** (under Device → Configuration):
   - **Selects**: Operating mode, Modbus mode, Modbus baud rate, heat-pump mode, EU country/grid profile, timezone (IANA + POSIX DST rule).
   - **Numbers**: Battery reserve (%), peak-shaving limit, Modbus TCP port, Modbus slave ID, heat-pump activation power/active time/restart delay, software & hardware export limits (%).
   - **Switches**: Allow grid charging, peak shaving, scheduled backup, Storm Guard, heat-pump SG Ready, heat-pump manual output, software/hardware export limiting, system power.
   - **Text**: Modbus IPv4 address.
-  - **Wi-Fi**: `anker_solix_local.scan_wifi` action and a `Change inverter Wi-Fi` options flow (passwords are never saved in Home Assistant).
+  - **Wi-Fi**: `anker_solix_local.scan_wifi` action and a `Change inverter Wi-Fi` options flow (passwords are never persisted or logged).
 - **Strict Bluetooth proxy pinning**: Optionally pin the connection to one proxy (`proxy_source`) so Home Assistant never routes the X1 to an unreliable AP or weaker proxy.
+- **Redacted Download Diagnostics**: Built-in Home Assistant diagnostics download automatically redacts your owner `user_id`, MAC addresses, Wi-Fi SSID, Modbus IP, and battery pack serials.
+
+## Requirements & Compatibility
+
+- **Home Assistant**: `2026.1.0` or newer with the Bluetooth integration enabled (or an ESPHome Bluetooth Proxy).
+- **Hardware**: Tested on **Anker SOLIX X1** (A5102 PCS + battery packs).
+- **Bluetooth constraint**: The X1 only accepts **one active BLE client at a time**. Close the official Anker mobile app's local Bluetooth connection while this integration is running.
 
 ## Repository Layout
 
 | Path | Purpose |
 | --- | --- |
-| `custom_components/anker_solix_local/` | Home Assistant custom integration (Marketplace & HACS compatible) and vendored `ble/` client |
-| `esphome/gl-s10-bt-proxy.yaml` | Appliance-ready ESPHome config for wired Ethernet GL.iNet GL-S10 (optional adoption, local v3 Web UI & browser OTA) |
-| `esphome/gl-s10-bt-proxy-wifi.yaml` | Wi-Fi variant for GL.iNet GL-S10 with Improv Serial, Improv BLE, and Captive Portal onboarding (no YAML secrets or ESPHome Builder required) |
-| `examples/packages/anker_local_energy.yaml` | Optional HA package providing kW templates gated on `telemetry_available` for the Energy dashboard |
-| `docs/protocol.md` | Wire format, ECDH/AES-GCM handshake, telemetry, controls, and proxy-pinning notes |
-| `tests/` | Offline test suite (no real BLE hardware required) |
+| [`custom_components/anker_solix_local/`](custom_components/anker_solix_local/) | Home Assistant custom integration (Marketplace & HACS compatible) and vendored `ble/` client |
+| [`esphome/gl-s10-bt-proxy.yaml`](esphome/gl-s10-bt-proxy.yaml) | Appliance-ready ESPHome config for wired Ethernet GL.iNet GL-S10 (v2.x IP101 native + v1.0 LAN8720 override) |
+| [`esphome/gl-s10-bt-proxy-wifi.yaml`](esphome/gl-s10-bt-proxy-wifi.yaml) | Wi-Fi variant for GL.iNet GL-S10 with Improv Serial, Improv BLE, and Captive Portal onboarding |
+| [`examples/packages/anker_local_energy.yaml`](examples/packages/anker_local_energy.yaml) | Drop-in HA package providing kW templates gated on `telemetry_available` and 5 `kWh` Energy dashboard sensors |
+| [`docs/entities.md`](docs/entities.md) | Complete reference of sensors, binary sensor, configuration controls, and services |
+| [`docs/troubleshooting.md`](docs/troubleshooting.md) | Common BLE proxy, RSSI, authentication, calibration, and diagnostic guides |
+| [`docs/protocol.md`](docs/protocol.md) | Wire format, ECDH/AES-GCM handshake, telemetry, controls, and proxy-pinning notes |
+| [`tests/`](tests/) | Offline `pytest` test suite (≥90% branch coverage, no real BLE hardware required) |
 
 ## Setup Guide
 
@@ -83,14 +94,12 @@ Copy `custom_components/anker_solix_local` into your Home Assistant `config/cust
 
 ### 3. Configure the Integration
 
-1. Go to **Settings → Devices & services → Add integration → Anker SOLIX Local BLE**.
+1. If your inverter is in Bluetooth range, click **Configure** on the discovered **Anker SOLIX Local BLE** card under **Settings → Devices & services** — or click **Add integration → Anker SOLIX Local BLE**.
 2. Choose **Sign in with Anker account (recommended)** and enter your Anker email, password, and 2-letter country code (pre-filled from Home Assistant).
    - The integration makes **one** login call to Anker's API to retrieve your owner account ID (`user_id`), then immediately discards your email, password, and cloud token. They are never saved; all runtime communication is strictly local over Bluetooth.
    - If you already have your `user_id` and prefer zero cloud calls, choose **Enter owner account ID manually** instead.
-3. Select your discovered Anker SOLIX X1 from the **Inverter Bluetooth address** dropdown (or enter its MAC manually).
-4. Optionally select your GL-S10 from the **Bluetooth proxy source** dropdown to strictly pin the connection to that proxy, or leave it on **Automatic**. You can change or unpin the proxy later under **Configure → Bluetooth proxy**.
-
-> **Note:** The X1 only accepts one active BLE client at a time. Close the official Anker mobile app's local Bluetooth connection while this integration is running.
+3. Confirm or select your Anker SOLIX X1 from the **Inverter Bluetooth address** dropdown (or enter its MAC manually).
+4. Optionally select your GL-S10 from the **Bluetooth proxy source** dropdown to strictly pin the connection to that proxy, or leave it on **Automatic**. You can change or unpin the proxy later under **Configure → Bluetooth proxy**, or update device/account settings via **Reconfigure**.
 
 ### 4. Calibrate Battery Power Sign
 
@@ -120,17 +129,24 @@ Copy `custom_components/anker_solix_local` into your Home Assistant `config/cust
 - **Off-grid mode** islands the inverter, **grid profile** changes grid protection behavior, and **system power** toggles system power. Only change settings you understand.
 - Most configuration controls are protocol implementations verified via readback and offline tests rather than full hardware certification across every firmware variant.
 
-## Running Tests
+## Documentation & Support
 
-Run the offline test suite inside a Home Assistant Python environment (no BLE hardware is contacted):
+- [Entities, Controls & Services Reference](docs/entities.md)
+- [Troubleshooting Guide](docs/troubleshooting.md)
+- [Protocol & Architecture Notes](docs/protocol.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
+
+## Development & Testing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for environment setup. Run all checks offline without BLE hardware:
 
 ```sh
-python tests/check_anker_cloud_auth.py custom_components
-python tests/check_anker_controls.py custom_components
-python tests/check_anker_profile_voltage.py custom_components
-python tests/check_anker_retention.py custom_components
-python tests/check_anker_watchdog.py .
-python tests/check_anker_pin.py .
+.venv/bin/ruff check custom_components tests
+.venv/bin/ruff format --check custom_components tests
+.venv/bin/mypy
+.venv/bin/pytest --cov
 ```
 
 ## License

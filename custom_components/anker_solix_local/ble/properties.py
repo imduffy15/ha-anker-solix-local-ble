@@ -23,13 +23,16 @@ class OperatingMode(IntEnum):
     SMART = 20
 
 
+_NUMERIC_SIZES: dict[int, int] = {1: 1, 2: 2, 3: 4}
+
+
 @dataclass(frozen=True)
 class Property:
     code: int
     data_type: int
     mode: int | None = 2
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not 0 <= self.code <= 65535 or not 0 <= self.data_type <= 255:
             raise ValueError("Property code/type out of range")
         if self.mode is not None and not 0 <= self.mode <= 255:
@@ -40,17 +43,16 @@ class Property:
         return bytes((self.data_type,)) + self.code.to_bytes(2, "little")
 
     def encode_value(self, value: int | bytes) -> bytes:
+        expected_size = _NUMERIC_SIZES.get(self.data_type)
         if isinstance(value, bytes):
             raw = value
-        elif self.data_type in (1, 2, 3):
-            size = {1: 1, 2: 2, 3: 4}[self.data_type]
-            if not 0 <= value < 1 << (8 * size):
+        elif not isinstance(value, bool) and expected_size is not None:
+            if not 0 <= value < 1 << (8 * expected_size):
                 raise ValueError("Unsigned property value out of range")
-            raw = value.to_bytes(size, "little")
+            raw = value.to_bytes(expected_size, "little")
         else:
             raise ValueError("Unknown data types require explicit bytes")
-        size = {1: 1, 2: 2, 3: 4}.get(self.data_type)
-        if size is not None and len(raw) != size:
+        if expected_size is not None and len(raw) != expected_size:
             raise ValueError("Numeric property has the wrong byte length")
         return raw
 

@@ -1,5 +1,7 @@
 """A5102 device-card voltage reply, verified against Professional 2.7.0."""
+
 import re
+
 from .errors import ProtocolError
 
 VOLTAGE_KEYS = ("inverter_ac_voltage", "pv1_voltage", "pv2_voltage")
@@ -24,26 +26,31 @@ def decode_voltages(payload: bytes) -> dict[str, float | None]:
     while offset < len(payload):
         if len(payload) - offset < 3:
             raise ProtocolError("Truncated voltage record header")
-        length, kind = payload[offset + 1:offset + 3]
+        length, kind = payload[offset + 1 : offset + 3]
         end = offset + 2 + length
         if length < 1 or end > len(payload):
             raise ProtocolError("Truncated voltage record")
-        raw = payload[offset + 3:end]
+        raw = payload[offset + 3 : end]
         if kind == 4:
             if found or len(raw) != 28:
                 raise ProtocolError("Ambiguous or invalid A5102 voltage record")
             found = True
-            for key, position in zip(VOLTAGE_KEYS, (16, 20, 24)):
-                value = int.from_bytes(raw[position:position + 2], "little", signed=True)
+            for key, position in zip(VOLTAGE_KEYS, (16, 20, 24), strict=True):
+                value = int.from_bytes(raw[position : position + 2], "little", signed=True)
                 if value < 0:
                     raise ProtocolError("Invalid negative voltage")
                 result[key] = value / 10
-            for key, position in zip(CURRENT_KEYS, (18, 22, 26)):
-                result[key] = int.from_bytes(raw[position:position + 2], "little", signed=True) / 100
+            for key, position in zip(CURRENT_KEYS, (18, 22, 26), strict=True):
+                result[key] = (
+                    int.from_bytes(raw[position : position + 2], "little", signed=True) / 100
+                )
         elif kind == 6:
             if len(raw) != 20:
                 raise ProtocolError("Invalid battery electrical record")
-            serial = raw[:16].rstrip(b"\x00").decode("ascii")
+            try:
+                serial = raw[:16].rstrip(b"\x00").decode("ascii")
+            except UnicodeDecodeError as exc:
+                raise ProtocolError("Invalid battery serial encoding") from exc
             if not re.fullmatch(r"[A-Za-z0-9]{1,16}", serial) or serial in packs:
                 raise ProtocolError("Ambiguous battery identity")
             packs.add(serial)
@@ -52,6 +59,8 @@ def decode_voltages(payload: bytes) -> dict[str, float | None]:
                 raise ProtocolError("Invalid battery voltage")
             prefix = f"pack_{serial.lower()}"
             result[prefix + "_voltage"] = voltage / 10
-            result[prefix + "_current_raw"] = int.from_bytes(raw[18:20], "little", signed=True) / 100
+            result[prefix + "_current_raw"] = (
+                int.from_bytes(raw[18:20], "little", signed=True) / 100
+            )
         offset = end
     return result

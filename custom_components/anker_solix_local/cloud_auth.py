@@ -17,10 +17,33 @@ _SERVER_PUBLIC_KEY_HEX = (
     "04c5c00c4f8d1197cc7c3167c52bf7acb054d722f0ef08dcd7e0883236e0d72a"
     "3868d9750cb47fa4619248f3d83f0f662671dadc6e2d31c2f41db0161651c7c076"
 )
-_COM_COUNTRIES = frozenset({
-    "AR", "AU", "BR", "CA", "DZ", "EG", "HK", "IN", "JO", "KR", "LB",
-    "LY", "MA", "MX", "NG", "NZ", "PS", "RU", "SY", "TN", "TW", "US", "ZA",
-})
+_COM_COUNTRIES = frozenset(
+    {
+        "AR",
+        "AU",
+        "BR",
+        "CA",
+        "DZ",
+        "EG",
+        "HK",
+        "IN",
+        "JO",
+        "KR",
+        "LB",
+        "LY",
+        "MA",
+        "MX",
+        "NG",
+        "NZ",
+        "PS",
+        "RU",
+        "SY",
+        "TN",
+        "TW",
+        "US",
+        "ZA",
+    }
+)
 _API_EU = "https://ankerpower-api-eu.anker.com"
 _API_COM = "https://ankerpower-api.anker.com"
 _CAPTCHA_CODES = frozenset({100032, 100033})
@@ -73,14 +96,19 @@ async def async_fetch_user_id(
     timeout: float = 20,
 ) -> str:
     """Perform a single Anker passport/login call and return only user_id."""
+    cleaned_email = email.strip()
+    if not cleaned_email or not password:
+        raise InvalidAuthError("Email and password are required")
     country_code = country.strip().upper()
     if len(country_code) != 2 or not country_code.isalpha():
         raise InvalidAuthError("Country must be a two-letter ISO code")
 
     private_key = ec.generate_private_key(ec.SECP256R1())
-    public_hex = private_key.public_key().public_bytes(
-        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
-    ).hex()
+    public_hex = (
+        private_key.public_key()
+        .public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        .hex()
+    )
     server_key = ec.EllipticCurvePublicKey.from_encoded_point(
         ec.SECP256R1(), bytes.fromhex(_SERVER_PUBLIC_KEY_HEX)
     )
@@ -101,7 +129,7 @@ async def async_fetch_user_id(
         "ab": country_code,
         "client_secret_info": {"public_key": public_hex},
         "enc": 0,
-        "email": email.strip(),
+        "email": cleaned_email,
         "password": _encrypt_password(password, shared_key),
         "time_zone": tz_ms,
         "transaction": str(int(time.time() * 1000)),
@@ -120,15 +148,19 @@ async def async_fetch_user_id(
     except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
         raise CannotConnectError("Could not reach Anker login API") from exc
 
+    if not isinstance(body, dict):
+        raise CannotConnectError("Unexpected Anker login response")
+
     code = body.get("code")
-    if code in _CAPTCHA_CODES or (isinstance(body.get("data"), dict) and body["data"].get("captcha_id")):
+    data = body.get("data")
+    if code in _CAPTCHA_CODES or (isinstance(data, dict) and data.get("captcha_id")):
         raise CaptchaRequiredError("Anker requested captcha verification")
     if code in _AUTH_ERROR_CODES:
         raise InvalidAuthError("Invalid Anker email or password")
     if code != 0:
         raise CannotConnectError(f"Anker login failed (code {code})")
 
-    user_id = (body.get("data") or {}).get("user_id")
+    user_id = data.get("user_id") if isinstance(data, dict) else None
     if not isinstance(user_id, str) or not user_id.strip():
         raise CannotConnectError("Anker login response did not include user_id")
     return user_id.strip()
