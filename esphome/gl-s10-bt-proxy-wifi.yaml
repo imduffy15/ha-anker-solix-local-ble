@@ -1,0 +1,105 @@
+# GL.iNet GL-S10 Wi-Fi Bluetooth Proxy — Appliance Configuration (Improv Setup)
+#
+# Use this variant when placing the GL-S10 near your Anker X1 without an
+# Ethernet cable. No Wi-Fi secrets in YAML and no ESPHome Device Builder needed:
+#   - Browser USB setup via Improv Serial immediately after flashing
+#   - Bluetooth onboarding via Improv BLE (Home Assistant companion app / browser)
+#   - Fallback Wi-Fi hotspot with Captive Portal
+#   - Offline-capable v3 Web UI with browser drag-and-drop OTA updates
+#   - Optional adoption in ESPHome Device Builder via dashboard_import
+#
+# Initial serial flashing guide: https://blakadder.com/gl-s10
+
+substitutions:
+  name: gl-s10-bt-proxy
+  friendly_name: Anker SOLIX Bluetooth Proxy
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2025.11.0
+  name_add_mac_suffix: true
+  project:
+    name: imduffy15.anker-solix-gl-s10-wifi
+    version: "1.0.0"
+  on_boot:
+    then:
+      - output.turn_on: power_led
+
+esp32:
+  variant: esp32
+  framework:
+    type: esp-idf
+
+api:
+logger:
+
+ota:
+  - platform: esphome
+  - platform: web_server
+
+wifi:
+  ap: {}
+
+captive_portal:
+improv_serial:
+improv_ble:
+  authorizer: none
+
+dashboard_import:
+  package_import_url: github://imduffy15/ha-anker-solix-local-ble/esphome/gl-s10-bt-proxy-wifi.yaml@main
+  import_full_config: false
+
+web_server:
+  version: 3
+  local: true
+
+esp32_ble:
+  max_connections: 3
+
+esp32_ble_tracker:
+  scan_parameters:
+    active: true
+
+bluetooth_proxy:
+  active: true
+  connection_slots: 3
+
+status_led:
+  pin:
+    number: GPIO32
+    inverted: true
+
+output:
+  - platform: gpio
+    pin: GPIO14
+    inverted: true
+    id: power_led
+
+button:
+  - platform: restart
+    name: Restart
+  - platform: safe_mode
+    name: Safe Mode Boot
+  - platform: factory_reset
+    name: Factory Reset
+
+sensor:
+  - platform: uptime
+    name: Uptime
+    entity_category: diagnostic
+  - platform: wifi_signal
+    name: Wi-Fi Signal
+    update_interval: 60s
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: IP Address
+    ssid:
+      name: Connected SSID
+    mac_address:
+      name: Wi-Fi MAC Address
+  - platform: version
+    name: ESPHome Version

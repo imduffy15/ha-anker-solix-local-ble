@@ -39,7 +39,8 @@ No Anker cloud polling or MQTT is required at runtime.
 | Path | Purpose |
 | --- | --- |
 | `custom_components/anker_solix_local/` | Home Assistant custom integration (Marketplace & HACS compatible) and vendored `ble/` client |
-| `esphome/gl-s10-bt-proxy.yaml` | Minimal ESPHome config for a wired GL.iNet GL-S10 Bluetooth proxy |
+| `esphome/gl-s10-bt-proxy.yaml` | Appliance-ready ESPHome config for wired Ethernet GL.iNet GL-S10 (optional adoption, local v3 Web UI & browser OTA) |
+| `esphome/gl-s10-bt-proxy-wifi.yaml` | Wi-Fi variant for GL.iNet GL-S10 with Improv Serial, Improv BLE, and Captive Portal onboarding (no YAML secrets or ESPHome Builder required) |
 | `examples/packages/anker_local_energy.yaml` | Optional HA package providing kW templates gated on `telemetry_available` for the Energy dashboard |
 | `docs/protocol.md` | Wire format, ECDH/AES-GCM handshake, telemetry, controls, and proxy-pinning notes |
 | `tests/` | Offline test suite (no real BLE hardware required) |
@@ -48,11 +49,13 @@ No Anker cloud polling or MQTT is required at runtime.
 
 ### 1. Set Up a Bluetooth Proxy (Recommended: GL.iNet GL-S10)
 
-Any Home Assistant Bluetooth adapter or ESPHome Bluetooth Proxy in range works, but a wired Ethernet **GL.iNet GL-S10** placed near the inverter gives the most reliable connection:
+Any Home Assistant Bluetooth adapter or ESPHome Bluetooth Proxy in range works, but a **GL.iNet GL-S10** placed near the inverter gives the most reliable connection. Adopting it into ESPHome Device Builder is **optional** — both configurations below behave like standalone appliances with an offline-capable v3 Web UI, browser OTA updates, and `dashboard_import`:
 
 1. For initial serial flashing of a stock GL-S10, follow the [Blakadder GL-S10 guide](https://blakadder.com/gl-s10), or flash the ready-made GL-S10 Bluetooth Proxy firmware from [ESPHome Projects](https://esphome.io/projects/?type=bluetooth).
-2. If you manage devices in ESPHome Device Builder, use [esphome/gl-s10-bt-proxy.yaml](esphome/gl-s10-bt-proxy.yaml) (official GL-S10 proxy package + local web UI).
-3. Add the device to Home Assistant via the **ESPHome** integration.
+2. Choose the ESPHome configuration that fits your wiring:
+   - **Wired Ethernet (recommended)**: [esphome/gl-s10-bt-proxy.yaml](esphome/gl-s10-bt-proxy.yaml) — plug in Ethernet and Home Assistant auto-discovers **Anker SOLIX Bluetooth Proxy** via mDNS (4 active BLE slots).
+   - **Wi-Fi (no Ethernet near inverter)**: [esphome/gl-s10-bt-proxy-wifi.yaml](esphome/gl-s10-bt-proxy-wifi.yaml) — zero YAML secrets; configure Wi-Fi via **Improv Serial** (browser over USB), **Improv BLE**, or the fallback **Captive Portal** hotspot.
+3. Accept the discovered **ESPHome** device in Home Assistant (no ESPHome Device Builder required).
 4. Aim for **-75 dBm or better** RSSI at the X1 to avoid transient BLE dropouts.
 
 ### 2. Install the Integration

@@ -1,23 +1,53 @@
-# GL.iNet GL-S10 Ethernet ESPHome Bluetooth Proxy configuration
+# GL.iNet GL-S10 Ethernet Bluetooth Proxy — Appliance Configuration
 #
-# Imports the official ESPHome GL-S10 Bluetooth proxy package (IP101 Ethernet +
-# active Bluetooth proxy with 4 connection slots) and enables the local web UI.
+# Plug-and-play wired Ethernet Bluetooth proxy for Anker SOLIX Local BLE.
+# Adopting into ESPHome Device Builder is optional (dashboard_import is enabled):
+#   - Plug in Ethernet -> auto-discovered by Home Assistant via mDNS
+#   - Open the device IP in a browser for the offline-capable v3 Web UI & OTA
+#   - 4 active Bluetooth connection slots (IP101 Ethernet PHY, GL-S10 v2.3+)
 #
-# Initial serial flashing instructions: https://blakadder.com/gl-s10
-#
-# After adding this device to Home Assistant via ESPHome, find its Bluetooth
-# scanner source MAC (typically Ethernet MAC + 2, e.g. `:38` -> `:3A`) under
-# Settings -> Devices & services -> Bluetooth -> Advertisement monitor and enter
-# it as `proxy_source` when configuring Anker SOLIX Local BLE.
+# Initial serial flashing guide: https://blakadder.com/gl-s10
 
 substitutions:
   name: gl-s10-bt-proxy
+  friendly_name: Anker SOLIX Bluetooth Proxy
 
 packages:
   esphome.bluetooth-proxy: github://esphome/bluetooth-proxies/gl-inet/gl-s10.yaml@main
 
 esphome:
   name: ${name}
+  friendly_name: ${friendly_name}
   name_add_mac_suffix: true
+  project:
+    name: imduffy15.anker-solix-gl-s10
+    version: "1.0.0"
 
-web_server: {}
+dashboard_import:
+  package_import_url: github://imduffy15/ha-anker-solix-local-ble/esphome/gl-s10-bt-proxy.yaml@main
+  import_full_config: false
+
+ota:
+  - platform: web_server
+
+web_server:
+  version: 3
+  local: true
+
+button:
+  - platform: restart
+    name: Restart
+
+sensor:
+  - platform: uptime
+    name: Uptime
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: ethernet_info
+    ip_address:
+      name: IP Address
+    mac_address:
+      name: Ethernet MAC Address
+  - platform: version
+    name: ESPHome Version
