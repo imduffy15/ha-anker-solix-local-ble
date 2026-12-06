@@ -31,29 +31,50 @@ No Anker cloud polling or MQTT is required at runtime once you have your owner a
 - `docs/protocol.md` — Wire protocol, handshake, telemetry, control safety, and proxy-pinning notes.
 - `tests/` — Offline unit/regression tests covering controls, proxy pinning, voltage/profile decoding, value retention, and the staleness watchdog.
 
-## Installation
+## Reproducing This Setup End-to-End
 
-### Via HACS (Recommended)
+Follow these steps to reproduce the complete local BLE setup (GL-S10 Ethernet Bluetooth proxy → Home Assistant → Energy dashboard) on your own Anker SOLIX X1.
+
+### 1. Flash and Adopt the GL.iNet GL-S10 Bluetooth Proxy
+
+`esphome/gl-s10-bt-proxy.yaml` is the ESPHome configuration for the wired Ethernet **GL.iNet GL-S10** Bluetooth proxy used with this integration.
+
+1. For initial serial flashing of a stock GL-S10, see the [Blakadder GL-S10 flashing guide](https://blakadder.com/gl-s10).
+2. Add [esphome/gl-s10-bt-proxy.yaml](esphome/gl-s10-bt-proxy.yaml) to your ESPHome dashboard, compile, and flash over OTA/USB.
+   - It imports the official `github://esphome/bluetooth-proxies/gl-inet/gl-s10.yaml@main` package (IP101 Ethernet + 4 active Bluetooth connection slots) and enables `web_server`.
+   - The `myhomeiot/esphome-components` `ble_gateway` block is optional (used only if you also forward raw advertisements for passive BLE sensors). Remove `external_components`, `ble_gateway`, `binary_sensor`, `text_sensor`, and `switch` if you only want the Bluetooth proxy.
+3. Add the GL-S10 to Home Assistant via the **ESPHome** integration.
+4. Note the GL-S10's Bluetooth scanner source MAC address (typically its Ethernet MAC + 2, e.g., Ethernet `:38` → Bluetooth scanner `:3A`). You can verify it under **Settings → Devices & services → Bluetooth → Advertisement monitor** or ESPHome diagnostics.
+5. **Placement**: Position the GL-S10 near the X1 — aim for **-75 dBm or better** RSSI to avoid transient BLE dropouts.
+
+### 2. Find Your X1 BLE Address and Owner Account ID
+
+- **Inverter Bluetooth address**: Open **Settings → Devices & services → Bluetooth → Advertisement monitor** in Home Assistant and look for the X1 advertising its serial name (e.g. `AK7PER...`) or service UUID `0000ff09-0000-1000-8000-00805f9b34fb`. Note its MAC address (e.g. `30:76:F5:XX:XX:XX`).
+- **Anker owner account ID (`user_id`)**: This is your Anker account's internal user ID string — **not** your email address, cloud password, or inverter serial. If you previously used the cloud `anker_solix` integration, it is stored in that integration's diagnostics/auth cache; otherwise you can retrieve it once via an Anker API login (for example with `anker-solix-api`). Once configured, no cloud connection is required.
+
+### 3. Install the Integration
+
+#### Via HACS (Recommended)
 
 1. Open **HACS → Integrations → ⋮ → Custom repositories**.
 2. Add `https://github.com/imduffy15/ha-anker-solix-local-ble` with category **Integration**.
 3. Install **Anker SOLIX Local BLE** and restart Home Assistant.
 
-### Manual
+#### Manual
 
 Copy `custom_components/anker_solix_local` into your Home Assistant `config/custom_components/` directory and restart Home Assistant.
 
-## Configuration
+### 4. Configure the Integration
 
 1. Go to **Settings → Devices & services → Add integration → Anker SOLIX Local BLE**.
 2. Enter:
-   - **Inverter Bluetooth address**: The X1's BLE MAC address (e.g. `30:76:F5:XX:XX:XX`).
-   - **Anker owner account ID**: Your Anker owner `user_id` (not your email address, cloud password, or inverter serial). If you previously used the cloud `anker_solix` integration, this is the account ID stored in its auth cache.
-   - **Bluetooth proxy source address (optional)**: The scanner source MAC of the specific Bluetooth proxy to pin to (e.g. your GL-S10's Bluetooth scanner MAC). Leave blank to let Home Assistant choose automatically.
+   - **Inverter Bluetooth address**: Your X1's BLE MAC address.
+   - **Anker owner account ID**: Your owner `user_id`.
+   - **Bluetooth proxy source address (optional)**: Your GL-S10's Bluetooth scanner source MAC to strictly pin the connection to that proxy. Leave blank to let Home Assistant choose automatically.
 
 > **Important:** The X1 only allows one active BLE client at a time. Close the official Anker mobile app's local Bluetooth connection while this integration is running.
 
-### Calibrating Battery Power Sign
+### 5. Calibrate Battery Power Sign
 
 The raw battery power sign (`sensor.anker_x1_ble_battery_power_raw`) can differ across firmware/installations. After setup:
 
@@ -61,18 +82,17 @@ The raw battery power sign (`sensor.anker_x1_ble_battery_power_raw`) can differ 
 2. Open **Settings → Devices & services → Anker SOLIX Local BLE → Configure → Battery power direction** and select whether positive raw values mean charging (`+1`) or discharging (`-1`).
 3. Once set, `sensor.anker_x1_ble_battery_power` exposes normalized **+charging / -discharging** watts.
 
-## GL.iNet GL-S10 ESPHome Bluetooth Proxy
+### 6. (Optional) Energy Dashboard Helpers
 
-`esphome/gl-s10-bt-proxy.yaml` is the ESPHome configuration for the wired Ethernet **GL.iNet GL-S10** Bluetooth proxy used with this integration.
+[examples/packages/anker_local_energy.yaml](examples/packages/anker_local_energy.yaml) converts the local watt sensors into five kW template sensors:
 
-- It imports the official `github://esphome/bluetooth-proxies/gl-inet/gl-s10.yaml@main` package (IP101 Ethernet + 4 active Bluetooth connection slots) and enables `web_server`.
-- It also includes an optional `myhomeiot/esphome-components` `ble_gateway` block for forwarding passive BLE advertisements; remove those sections if you only need the standard ESPHome Bluetooth proxy.
-- **Finding `proxy_source` for pinning**: The GL-S10's Bluetooth scanner source MAC is typically its Ethernet MAC + 2 (for example, Ethernet `:38` → Bluetooth scanner `:3A`). You can confirm the exact source address in Home Assistant under **Settings → Devices & services → Bluetooth → Advertisement monitor** or ESPHome diagnostics.
-- **Placement**: Aim for **-75 dBm or better** RSSI at the X1 to avoid transient BLE dropouts.
+- `sensor.anker_x1_local_solar_power`
+- `sensor.anker_x1_local_grid_import_power`
+- `sensor.anker_x1_local_grid_export_power`
+- `sensor.anker_x1_local_battery_charge_power`
+- `sensor.anker_x1_local_battery_discharge_power`
 
-## Energy Dashboard Helpers
-
-`examples/packages/anker_local_energy.yaml` converts the local watt sensors into kW template sensors (`Anker X1 Local Solar Power`, `Grid Import/Export Power`, `Battery Charge/Discharge Power`) gated on `binary_sensor.anker_x1_ble_telemetry_available`. Because they become `unavailable` during BLE dropouts instead of emitting stale retained values, Riemann sum integral helpers will not integrate stale power readings across outages.
+All five are gated on `binary_sensor.anker_x1_ble_telemetry_available`, so they become `unavailable` during BLE dropouts instead of feeding stale retained power readings into energy calculations. Create a **Riemann sum integral** helper (Left Riemann sum, unit `kWh`, time unit `hours`) for each kW sensor and select those helpers in the Home Assistant Energy dashboard.
 
 ## Controls & Safety Notes
 
