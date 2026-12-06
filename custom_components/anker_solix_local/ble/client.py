@@ -1,7 +1,7 @@
 """Async BLE client for Anker SOLIX X1. Opening a client authenticates without changing settings."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 from datetime import datetime, timezone
 
@@ -156,6 +156,11 @@ class SolixClient:
         """Read one property with an explicit schema and optional mode byte."""
         async with self._operation_lock:
             return await self._property(prop)
+
+    async def read_properties(self, properties: Sequence[Property]) -> list[PropertyValue]:
+        """Sequential reads, preserving order. Not an atomic device snapshot."""
+        async with self._operation_lock:
+            return [await self._property(prop) for prop in properties]
 
     async def read_voltages(self) -> dict[str, float | None]:
         """Read A5102 AC, MPPT, and battery-pack electrical measurements."""

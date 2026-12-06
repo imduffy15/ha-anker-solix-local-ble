@@ -164,6 +164,15 @@ async def main():
         assert saved["type"] == "create_entry"
         assert saved["data"] == {"battery_sign": -1, "proxy_source": "0C:8B:95:00:00:02"}
 
+    # 8. SolixClient exposes every method called by coordinator/services/options
+    from anker_solix_local.ble import SolixClient
+    for method in (
+        "connect", "disconnect", "read_property", "read_properties",
+        "read_voltages", "set_verified_settings", "scan_wifi",
+        "get_wifi_status", "configure_wifi",
+    ):
+        assert callable(getattr(SolixClient, method, None)), f"Missing SolixClient.{method}"
+
     print("PASS: cloud login encryption, region routing, error handling, and config/options flow paths")
 
 
