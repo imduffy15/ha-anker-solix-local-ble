@@ -1,0 +1,7 @@
+{
+  "services": {
+    "scan_wifi": {
+      "service": "mdi:wifi-refresh"
+    }
+  }
+}

@@ -38,6 +38,7 @@ class X1ConfigurationSelect(CoordinatorEntity, SelectEntity):
         super().__init__(coordinator)
         self.key = key
         self._attr_name = name
+        self._attr_icon = "mdi:transmission-tower" if key == "grid_profile" else "mdi:map-clock"
         self._attr_options = options
         self._attr_unique_id = f"{coordinator.entry.unique_id}_control_{key}"
         self._attr_device_info = DeviceInfo(identifiers={("anker_solix_local", coordinator.entry.unique_id)})

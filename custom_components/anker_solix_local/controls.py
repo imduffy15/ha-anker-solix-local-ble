@@ -22,6 +22,7 @@ class Control:
     step: float = 1
     scale: int = 1
     unit: str | None = None
+    icon: str | None = None
 
     @property
     def prop(self):
@@ -66,30 +67,30 @@ class Control:
 
 
 CONTROLS = (
-    Control("modbus_i_p", "Modbus IP", "text"),
-    Control("shift_mode", "Operating mode", "select", ((0, "Self consumption"), (1, "Time of use"), (2, "Off grid"), (11, "Bill saving"), (16, "Time slots"), (20, "Smart"))),
-    Control("modbus_choose", "Modbus mode", "select", ((0, "Disabled"), (1, "TCP"), (2, "RTU"))),
-    Control("modbus_baud_rate", "Modbus baud rate", "select", tuple(enumerate(("9600", "14400", "19200", "38400", "57600", "115200")))),
-    Control("heat_pump_mode", "Heat pump mode", "select", ((0, "Manual"), (1, "Automatic"), (2, "Schedule"))),
-    Control("battery_reserve", "Battery reserve", "number", maximum=100, unit="%"),
-    Control("peak_shaving_value", "Peak shaving limit", "number", maximum=60000, unit="W"),
-    Control("modbus_port", "Modbus TCP port", "number", minimum=1, maximum=65535),
-    Control("modbus_slave_id", "Modbus slave ID", "number", minimum=1, maximum=247),
-    Control("heat_pump_active_rate_power", "Heat pump activation power", "number", minimum=500, maximum=30000, unit="W"),
-    Control("heat_pump_active_time", "Heat pump active time", "number", minimum=5, maximum=300, unit="min"),
-    Control("heat_pump_starting_protection_delay", "Heat pump restart delay", "number", minimum=5, maximum=60, unit="min"),
-    Control("software_power_export_limit_input", "Software export limit", "number", maximum=100, step=0.1, scale=10, unit="%"),
-    Control("hardware_power_export_limit_input", "Hardware export limit", "number", maximum=100, step=0.1, scale=10, unit="%"),
-    *(Control(key, name, "switch") for key, name in (
-        ("grid_charging", "Allow grid charging"),
-        ("peak_shaving", "Peak shaving"),
-        ("manual_backup_power_enable", "Scheduled backup"),
-        ("auto_disaster", "Storm guard"),
-        ("heat_pump_s_g_enable", "Heat pump SG Ready"),
-        ("heat_pump_work", "Heat pump manual output"),
-        ("software_power_export_limit_enable", "Software export limiting"),
-        ("hardware_power_export_limit_enable", "Hardware export limiting"),
-        ("power_on_or_off", "System power"),
+    Control("modbus_i_p", "Modbus IP", "text", icon="mdi:ip-network"),
+    Control("shift_mode", "Operating mode", "select", ((0, "Self consumption"), (1, "Time of use"), (2, "Off grid"), (11, "Bill saving"), (16, "Time slots"), (20, "Smart")), icon="mdi:tune"),
+    Control("modbus_choose", "Modbus mode", "select", ((0, "Disabled"), (1, "TCP"), (2, "RTU")), icon="mdi:lan"),
+    Control("modbus_baud_rate", "Modbus baud rate", "select", tuple(enumerate(("9600", "14400", "19200", "38400", "57600", "115200"))), icon="mdi:serial-port"),
+    Control("heat_pump_mode", "Heat pump mode", "select", ((0, "Manual"), (1, "Automatic"), (2, "Schedule")), icon="mdi:heat-pump"),
+    Control("battery_reserve", "Battery reserve", "number", maximum=100, unit="%", icon="mdi:battery-charging-medium"),
+    Control("peak_shaving_value", "Peak shaving limit", "number", maximum=60000, unit="W", icon="mdi:chart-bell-curve-cumulative"),
+    Control("modbus_port", "Modbus TCP port", "number", minimum=1, maximum=65535, icon="mdi:lan"),
+    Control("modbus_slave_id", "Modbus slave ID", "number", minimum=1, maximum=247, icon="mdi:serial-port"),
+    Control("heat_pump_active_rate_power", "Heat pump activation power", "number", minimum=500, maximum=30000, unit="W", icon="mdi:heat-pump"),
+    Control("heat_pump_active_time", "Heat pump active time", "number", minimum=5, maximum=300, unit="min", icon="mdi:heat-pump"),
+    Control("heat_pump_starting_protection_delay", "Heat pump restart delay", "number", minimum=5, maximum=60, unit="min", icon="mdi:heat-pump"),
+    Control("software_power_export_limit_input", "Software export limit", "number", maximum=100, step=0.1, scale=10, unit="%", icon="mdi:transmission-tower-export"),
+    Control("hardware_power_export_limit_input", "Hardware export limit", "number", maximum=100, step=0.1, scale=10, unit="%", icon="mdi:transmission-tower-export"),
+    *(Control(key, name, "switch", icon=icon) for key, name, icon in (
+        ("grid_charging", "Allow grid charging", "mdi:transmission-tower-import"),
+        ("peak_shaving", "Peak shaving", "mdi:chart-bell-curve-cumulative"),
+        ("manual_backup_power_enable", "Scheduled backup", "mdi:battery-clock"),
+        ("auto_disaster", "Storm guard", "mdi:weather-lightning-rainy"),
+        ("heat_pump_s_g_enable", "Heat pump SG Ready", "mdi:heat-pump"),
+        ("heat_pump_work", "Heat pump manual output", "mdi:heat-pump"),
+        ("software_power_export_limit_enable", "Software export limiting", "mdi:transmission-tower-export"),
+        ("hardware_power_export_limit_enable", "Hardware export limiting", "mdi:transmission-tower-export"),
+        ("power_on_or_off", "System power", "mdi:power"),
     )),
 )
 CONTROL_MAP = {row.key: row for row in CONTROLS}
@@ -105,6 +106,8 @@ class X1Control(CoordinatorEntity):
         self.description = description
         self.key = description.key
         self._attr_name = description.name
+        if description.icon:
+            self._attr_icon = description.icon
         self._attr_unique_id = f"{coordinator.entry.unique_id}_control_{self.key}"
         self._attr_device_info = DeviceInfo(identifiers={("anker_solix_local", coordinator.entry.unique_id)})
 

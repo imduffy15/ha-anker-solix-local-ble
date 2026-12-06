@@ -1,4 +1,15 @@
-# Anker SOLIX Local BLE for Home Assistant
+<p align="center">
+  <img src="custom_components/anker_solix_local/brand/logo.png" alt="Anker SOLIX Local BLE" width="280">
+</p>
+
+<h1 align="center">Anker SOLIX Local BLE for Home Assistant</h1>
+
+<p align="center">
+  <a href="https://github.com/imduffy15/ha-anker-solix-local-ble/releases/latest"><img src="https://img.shields.io/github/v/release/imduffy15/ha-anker-solix-local-ble?color=00A9E0&style=flat-square" alt="Latest Release"></a>
+  <a href="https://github.com/imduffy15/ha-anker-solix-local-ble/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/imduffy15/ha-anker-solix-local-ble/ci.yml?branch=main&style=flat-square" alt="CI"></a>
+  <a href="https://www.home-assistant.io/integrations/marketplace/"><img src="https://img.shields.io/badge/Home%20Assistant-Marketplace-00A9E0?style=flat-square" alt="Home Assistant Marketplace"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/imduffy15/ha-anker-solix-local-ble?color=00A9E0&style=flat-square" alt="MIT License"></a>
+</p>
 
 Local Bluetooth Low Energy (BLE) telemetry and configuration for the **Anker SOLIX X1** hybrid inverter/battery system (tested on A5102 PCS + battery packs), together with a ready-to-flash **GL.iNet GL-S10** ESPHome Bluetooth proxy configuration.
 

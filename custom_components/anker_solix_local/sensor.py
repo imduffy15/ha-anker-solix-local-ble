@@ -67,6 +67,15 @@ async def async_setup_entry(hass, entry, async_add_entities):
     entry.async_on_unload(coordinator.async_add_listener(discover_packs))
     discover_packs()
 
+_ICONS = {
+    "grid_profile": "mdi:transmission-tower",
+    "wifi_ssid": "mdi:wifi",
+    "sample_count": "mdi:counter",
+    "connection_count": "mdi:bluetooth-connect",
+    "failure_count": "mdi:alert-circle-outline",
+}
+
+
 class X1Sensor(CoordinatorEntity, SensorEntity):
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -78,8 +87,8 @@ class X1Sensor(CoordinatorEntity, SensorEntity):
         self._last_known_attributes = {}
         if key in ("grid_profile", "wifi_ssid", "rssi_at_connect", "sample_count", "connection_count", "failure_count"):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        if key == "grid_profile":
-            self._attr_icon = "mdi:transmission-tower"
+        if icon := _ICONS.get(key):
+            self._attr_icon = icon
         self._attr_name = name
         self._attr_unique_id = f"{coordinator.entry.unique_id}_{key}"
         self._attr_native_unit_of_measurement = unit
