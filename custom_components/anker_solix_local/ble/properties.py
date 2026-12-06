@@ -8,12 +8,6 @@ from .errors import ProtocolError, WriteRejected
 from .protocol import parse_tlvs, tlv
 
 
-class DataType(IntEnum):
-    UINT8 = 1
-    UINT16 = 2
-    UINT32 = 3
-
-
 class ModbusMode(IntEnum):
     DISABLED = 0
     TCP = 1
@@ -76,16 +70,6 @@ class PropertyValue:
         if len(self.raw) != 4:
             raise ValueError("IPv4 requires four bytes")
         return ipaddress.IPv4Address(self.raw[::-1])
-
-
-MODBUS_MODE = Property(0x56, DataType.UINT16)
-MODBUS_IP = Property(0x57, DataType.UINT32)
-MODBUS_PORT = Property(0x59, DataType.UINT16)
-MODBUS_SLAVE_ID = Property(0x5A, DataType.UINT16)
-MODBUS_BAUD_RATE = Property(0x5B, DataType.UINT16)
-OPERATING_MODE = Property(0x00, DataType.UINT16)
-BATTERY_RESERVE = Property(0x01, DataType.UINT16)
-GRID_CHARGING = Property(0x03, DataType.UINT16)
 
 
 def property_payload(transaction: int, prop: Property, value: int | bytes | None = None) -> bytes:

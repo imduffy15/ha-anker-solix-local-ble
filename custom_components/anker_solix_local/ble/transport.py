@@ -38,28 +38,6 @@ class Transport:
         self._response_complete = None
         self._on_notification = on_notification
         self._closed = False
-        self._reports: asyncio.Queue[bytes | Exception] = asyncio.Queue(maxsize=1)
-
-    def clear_reports(self) -> None:
-        """Discard a previous report before requesting fresh measurements."""
-        while not self._reports.empty():
-            self._reports.get_nowait()
-
-    def _put_report(self, report: bytes | Exception) -> None:
-        self.clear_reports()
-        self._reports.put_nowait(report)
-
-    async def next_report(self, timeout: float) -> bytes:
-        if self._closed:
-            raise DisconnectedError("Bluetooth session disconnected")
-        try:
-            async with asyncio.timeout(timeout):
-                report = await self._reports.get()
-        except TimeoutError as exc:
-            raise RequestTimeout("Timed out waiting for X1 readings") from exc
-        if isinstance(report, Exception):
-            raise report
-        return report
 
     def set_keys(self, key: bytes, iv: bytes) -> None:
         if len(key) != 16 or len(iv) != 12:
@@ -73,7 +51,6 @@ class Transport:
     def close(self, error: Exception | None = None) -> None:
         self._closed = True
         self._key, self._iv = b"", b""
-        self._put_report(error or DisconnectedError("Bluetooth session disconnected"))
         if self._pending is not None and not self._pending.done():
             self._pending.set_exception(
                 error or DisconnectedError("Bluetooth session disconnected")
@@ -101,10 +78,6 @@ class Transport:
                     len(wire.payload) + 10,
                 )
                 matching = self._expected == (packet.function, packet.opcode)
-                if (packet.function, packet.opcode) == (0x12, 0x0102):
-                    if not packet.encrypted:
-                        raise ProtocolError("Expected encrypted readings report")
-                    self._put_report(payload)
                 if matching and not packet.encrypted:
                     raise ProtocolError("Expected encrypted response")
                 # Status failures need to reach the caller even without a transaction.

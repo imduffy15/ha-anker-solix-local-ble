@@ -68,12 +68,15 @@ async def main():
         entity = X1Diagnostic(c, FIELDS[key])
         assert entity.state is not None
     c.data['grid_profile_code'] = 24
-    assert profile.native_value == 'Unknown profile (24)'
+    assert profile.native_value == 'G99_NI'
+    assert profile.extra_state_attributes['country'] == 'United Kingdom'
+    c.data['grid_profile_code'] = 250
+    assert profile.native_value == 'Unknown profile (250)'
     c.data['grid_profile_read_at'] = datetime.now(timezone.utc) - timedelta(seconds=91)
     assert profile.available and not profile.telemetry_fresh
     c.client.read_property.side_effect = ProtocolError('test')
     await c._read_grid_profile()
-    assert profile.native_value == 'Unknown profile (24)' and not profile.telemetry_fresh
+    assert profile.native_value == 'Unknown profile (250)' and not profile.telemetry_fresh
     assert c.data['battery_power_w'] == 120
     await c._read_voltages()
     voltage = X1Sensor(c, *next(d for d in DESCRIPTIONS if d[0] == VOLTAGE_KEYS[0]))
@@ -101,6 +104,16 @@ async def main():
     assert display_field('shift_mode', 1) == 'Time Of Use'
     assert display_field('shift_mode', 255) == 'Unknown mode (255)'
     assert display_field('grid_charging', 2) == 'Unknown (2)'
+    assert display_field('country', 1) == 'Germany'
+    assert display_field('country', 2) == 'United Kingdom'
+    assert display_field('country', 20) == 'Ireland'
+    assert display_field('country', 999) == 'Country code 999'
+    from anker_solix_local.grid_profiles import profile_info
+    assert profile_info(22) == ('EN50549_1_IRL', 'Ireland')
+    assert profile_info(4) == ('G99', 'United Kingdom')
+    assert profile_info(3) == ('VDE-AR-N 4105', None)
+    assert profile_info(3, 1) == ('VDE-AR-N 4105', 'Germany')
+    assert profile_info(999) == (None, None)
     c.field_data = {}
     c.field_due = {row[0]: 0 for row in FIELD_DEFINITIONS}
     c.client.connected = True

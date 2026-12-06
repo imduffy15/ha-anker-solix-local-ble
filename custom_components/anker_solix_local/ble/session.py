@@ -78,20 +78,11 @@ class Session:
         self.info = SessionInfo(caps, basic, auth_types[0])
         return self.info
 
-    async def authenticate(self, *, method: str = "account", password: str | None = None) -> None:
+    async def authenticate(self) -> None:
         if self.info is None:
             raise ProtocolError("Handshake required before authentication")
         self.authenticated = False
-        if method == "account":
-            payload = timestamp() + tlv(0xA2, self._user_id)
-        elif method == "password" and password:
-            compact = password.replace(" ", "")
-            if compact.isascii() and compact.isdigit():
-                password = compact
-            payload = timestamp() + tlv(0xA3, password.encode("utf-8"))
-        else:
-            raise ValueError("Choose account or supply a nonempty password")
-        data = await self.transport.request(1, 0x27, payload)
+        data = await self.transport.request(1, 0x27, timestamp() + tlv(0xA2, self._user_id))
         if not data or data[0] != 0:
             raise AuthenticationError("Device rejected authentication")
         self.authenticated = True

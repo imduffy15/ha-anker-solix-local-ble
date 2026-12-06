@@ -70,13 +70,13 @@ async def main():
     assert not hass.states.get(battery.entity_id).attributes['value_retained']
     # Per-field stale cutoffs still describe freshness; they do not hide cached values.
     c.data.update({'inverter_ac_voltage': 220, 'voltage_sample_time': timestamp - timedelta(seconds=21),
-                   'grid_profile_code': 24, 'grid_profile_read_at': timestamp - timedelta(seconds=91)})
+                   'grid_profile_code': 250, 'grid_profile_read_at': timestamp - timedelta(seconds=91)})
     assert sensors[2].native_value == old_values[2] and not sensors[2].telemetry_fresh
     assert sensors[3].native_value == old_values[3] and not sensors[3].telemetry_fresh
     c.data['voltage_sample_time'] = datetime.now(timezone.utc)
     c.data['grid_profile_read_at'] = datetime.now(timezone.utc)
     assert sensors[2].native_value == 220
-    assert sensors[3].native_value == 'Unknown profile (24)'
+    assert sensors[3].native_value == 'Unknown profile (250)'
     # A new entity/restart must wait for an actual successful measurement.
     c.last_update_success = False
     fresh_entity = X1Sensor(c, *next(d for d in DESCRIPTIONS if d[0] == 'soc_percent'))

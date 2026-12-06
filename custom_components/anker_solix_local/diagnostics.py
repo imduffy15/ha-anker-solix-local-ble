@@ -1,11 +1,12 @@
-"""Read-only fields validated on the owner's A5102, 2026-09-28.
+"""Read-only diagnostic properties for Anker SOLIX X1 (A5102).
 
 Codes/units without verified semantics remain explicitly raw diagnostics.
 Rejected queries and credentials are not polled. No setting writes are used.
 """
 import json
-from .ble.properties import Property, OperatingMode, ModbusMode
+from .ble.properties import OperatingMode, ModbusMode
 from .ble.errors import ProtocolError
+from .grid_profiles import country_name
 
 # key, label, code, wire type, mode, interval seconds
 FIELD_DEFINITIONS = (
@@ -114,7 +115,7 @@ def display_field(key, value):
     if key == "grid_charging":
         return {0: "Off", 1: "On"}.get(value, f"Unknown ({value})")
     if key == "country":
-        return "Ireland" if value == 20 else f"Country code {value}"
+        return country_name(value) or f"Country code {value}"
     if key == "modbus_choose":
         try:
             return ModbusMode(value).name

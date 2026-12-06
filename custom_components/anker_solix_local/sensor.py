@@ -4,6 +4,7 @@ from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from datetime import datetime, timezone
 from .ble.voltage import VOLTAGE_KEYS, CURRENT_KEYS
 from .diagnostics import FIELD_DEFINITIONS, FIELDS, display_field
+from .grid_profiles import profile_info
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 DOMAIN = "anker_solix_local"
@@ -78,7 +79,6 @@ class X1Sensor(CoordinatorEntity, SensorEntity):
         if key in ("grid_profile", "wifi_ssid", "rssi_at_connect", "sample_count", "connection_count", "failure_count"):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
         if key == "grid_profile":
-            self._attr_entity_category = EntityCategory.DIAGNOSTIC
             self._attr_icon = "mdi:transmission-tower"
         self._attr_name = name
         self._attr_unique_id = f"{coordinator.entry.unique_id}_{key}"
@@ -141,7 +141,9 @@ class X1Sensor(CoordinatorEntity, SensorEntity):
             code = data.get("grid_profile_code")
             if code is None:
                 return None
-            return "EN50549_1_IRL" if code == 22 else f"Unknown profile ({code})"
+            country_code = data.get("diagnostics", {}).get("country", {}).get("value")
+            profile, _ = profile_info(code, country_code)
+            return profile or f"Unknown profile ({code})"
         if self.key in ("battery_power_raw", "battery_power"):
             value = data.get("battery_power_w")
             sign = self.coordinator.entry.options.get("battery_sign", 0)
@@ -159,9 +161,11 @@ class X1Sensor(CoordinatorEntity, SensorEntity):
         if self.key == "grid_profile":
             data = self.coordinator.data
             read_at = data.get("grid_profile_read_at")
+            country_code = data.get("diagnostics", {}).get("country", {}).get("value")
+            _, country = profile_info(data.get("grid_profile_code"), country_code)
             return {
                 "profile_code": data.get("grid_profile_code"),
-                "country": "Ireland" if data.get("grid_profile_code") == 22 else None,
+                "country": country,
                 "last_read": read_at.isoformat() if read_at else None,
                 "poll_interval_seconds": 60,
                 "source": "Inverter BLE property 0x0A0C; Anker country catalogue mapping",

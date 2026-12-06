@@ -6,7 +6,6 @@ import struct
 
 from .errors import ProtocolError
 from .properties import Property, PropertyValue
-from .protocol import parse_tlvs
 
 
 @dataclass(frozen=True)
@@ -89,31 +88,3 @@ def readings_from_properties(properties: list[PropertyValue]) -> Readings:
                     raise ProtocolError("SOC outside 0..100 percent")
         values[name] = number
     return Readings(**values)
-
-
-def decode_readings(payload: bytes) -> Readings:
-    """Decode the plaintext payload of a function 0x12 / opcode 0x0102 report.
-
-    Reports begin with A1, without the status byte used in command responses.
-    Value encoding is determined by the measurement code, not the TLV type.
-    """
-    fields = parse_tlvs(payload)
-    count = fields.get(0xA3, b"")
-    if (
-        len(fields.get(0xA1, b"")) != 1
-        or len(count) != 2
-        or count[0] != 1
-        or count[1] != sum(tag >= 0xA4 for tag in fields)
-    ):
-        raise ProtocolError("Invalid readings report header/count")
-    properties = []
-    for tag, value in fields.items():
-        if tag < 0xA4:
-            continue
-        if len(value) < 4:
-            raise ProtocolError("Truncated measurement header")
-        code = int.from_bytes(value[1:3], "little")
-        if value[3] != 1 or code not in _FIELDS:
-            continue
-        properties.append(PropertyValue(Property(code, value[0], mode=1), value[4:]))
-    return readings_from_properties(properties)

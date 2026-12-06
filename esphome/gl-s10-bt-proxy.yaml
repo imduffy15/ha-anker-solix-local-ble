@@ -1,20 +1,14 @@
 # GL.iNet GL-S10 Ethernet ESPHome Bluetooth Proxy configuration
 #
-# Uses the official ESPHome GL-S10 Bluetooth proxy package (IP101 Ethernet +
-# active Bluetooth proxy with 4 connection slots) and adds the local web server
-# plus optional myhomeiot ble_gateway advertisement forwarding.
+# Imports the official ESPHome GL-S10 Bluetooth proxy package (IP101 Ethernet +
+# active Bluetooth proxy with 4 connection slots) and enables the local web UI.
 #
-# Notes:
-# - The Anker SOLIX Local BLE integration uses the standard ESPHome
-#   `bluetooth_proxy` provided by the upstream package — `ble_gateway` below is
-#   optional and only needed if you also forward raw advertisements for passive
-#   BLE devices (e.g. Xiaomi/MiJia sensors). Remove `external_components`,
-#   `ble_gateway`, `binary_sensor`, `text_sensor`, and `switch` if you only want
-#   the Bluetooth proxy.
-# - The GL-S10's ESPHome Bluetooth scanner source MAC is typically Ethernet MAC + 2
-#   (e.g. Ethernet ending `:38` -> Bluetooth scanner source ending `:3A`). Use the
-#   scanner source MAC from Home Assistant's Bluetooth diagnostics when setting
-#   `proxy_source` in Anker SOLIX Local BLE.
+# Initial serial flashing instructions: https://blakadder.com/gl-s10
+#
+# After adding this device to Home Assistant via ESPHome, find its Bluetooth
+# scanner source MAC (typically Ethernet MAC + 2, e.g. `:38` -> `:3A`) under
+# Settings -> Devices & services -> Bluetooth -> Advertisement monitor and enter
+# it as `proxy_source` when configuring Anker SOLIX Local BLE.
 
 substitutions:
   name: gl-s10-bt-proxy
@@ -27,49 +21,3 @@ esphome:
   name_add_mac_suffix: true
 
 web_server: {}
-
-# Optional: raw BLE advertisement forwarding via myhomeiot/esphome-components.
-# Replace AA:BB:CC:DD:EE:FF with the MAC of any passive BLE device you want to
-# forward, or remove everything below if you only need the Bluetooth proxy.
-external_components:
-  - source: github://myhomeiot/esphome-components
-
-ble_gateway:
-  id: blegateway
-  devices:
-    - mac_address: AA:BB:CC:DD:EE:FF
-  on_ble_advertise:
-    then:
-      homeassistant.event:
-        event: esphome.on_ble_advertise
-        data:
-          packet: !lambda return packet;
-
-binary_sensor:
-  - platform: homeassistant
-    id: ble_gateway_discovery
-    entity_id: binary_sensor.ble_gateway
-    attribute: discovery
-    on_state:
-      then:
-        lambda: id(blegateway).set_discovery(x);
-
-text_sensor:
-  - platform: homeassistant
-    id: ble_gateway_devices
-    entity_id: binary_sensor.ble_gateway
-    attribute: devices
-    on_value:
-      then:
-        lambda: id(blegateway).set_devices(x);
-
-switch:
-  - platform: template
-    id: switch_ble_gateway_discovery
-    name: BLE Gateway Discovery
-    icon: mdi:bluetooth-connect
-    lambda: return id(blegateway).get_discovery();
-    turn_on_action: [lambda: id(blegateway).set_discovery(true);]
-    turn_off_action: [lambda: id(blegateway).set_discovery(false);]
-    disabled_by_default: true
-    entity_category: config
