@@ -1,0 +1,50 @@
+{
+  "title": "Anker SOLIX Local BLE",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect X1 through Bluetooth",
+        "description": "Local measurements and configuration over Bluetooth. Verify battery direction before enabling normalized battery power.",
+        "data": {
+          "address": "Inverter Bluetooth address",
+          "user_id": "Anker owner account ID",
+          "proxy_source": "Bluetooth proxy source address (optional)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This inverter is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Anker X1 settings",
+        "menu_options": {
+          "battery_direction": "Battery power direction",
+          "wifi": "Change inverter Wi-Fi"
+        }
+      },
+      "battery_direction": {
+        "title": "Validated battery direction",
+        "data": {
+          "battery_sign": "Battery power sign"
+        }
+      },
+      "wifi": {
+        "title": "Change inverter Wi-Fi",
+        "description": "Submit network credentials to the inverter over Bluetooth. This can disconnect its current Wi-Fi connection. Credentials are not saved in Home Assistant. After submission, check the Wi-Fi SSID and confirm network connectivity separately.",
+        "data": {
+          "ssid": "Network name (SSID)",
+          "password": "Wi-Fi password"
+        }
+      }
+    },
+    "error": {
+      "wifi_outcome_unknown": "The request could not be verified. The inverter may have applied it. Check its connection before submitting again."
+    },
+    "abort": {
+      "wifi_submitted": "Credentials were acknowledged by the inverter. This does not confirm router or cloud connectivity; check its connection."
+    }
+  }
+}

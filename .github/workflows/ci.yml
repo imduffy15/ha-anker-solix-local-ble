@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compile Python sources
+        run: python -m compileall -q custom_components tests
+      - name: Validate JSON files
+        run: |
+          python - <<'EOF'
+          import json, pathlib
+          for path in pathlib.Path(".").rglob("*.json"):
+              json.loads(path.read_text(encoding="utf-8"))
+              print(f"OK {path}")
+          EOF
+      - name: Validate YAML files
+        run: |
+          pip install -q pyyaml
+          python - <<'EOF'
+          import pathlib, yaml
+          class Loader(yaml.SafeLoader):
+              pass
+          Loader.add_constructor("!lambda", lambda loader, node: loader.construct_scalar(node))
+          for path in list(pathlib.Path("custom_components").rglob("*.yaml")) + list(pathlib.Path("esphome").rglob("*.yaml")) + list(pathlib.Path("examples").rglob("*.yaml")):
+              yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
+              print(f"OK {path}")
+          EOF
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hacs/action@main
+        with:
+          category: integration
+          ignore: brands

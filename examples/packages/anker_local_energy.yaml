@@ -1,0 +1,68 @@
+# Stable kW sources for the existing energy helpers. Keep helper IDs/totals.
+template:
+  - sensor:
+      - name: "Anker X1 Local Solar Power"
+        unique_id: anker_x1_local_solar_power
+        unit_of_measurement: kW
+        device_class: power
+        state_class: measurement
+        availability: >-
+          {{ is_state('binary_sensor.anker_x1_ble_telemetry_available', 'on') and is_number(states('sensor.anker_x1_ble_solar_power')) }}
+        state: >-
+          {% set p = states('sensor.anker_x1_ble_solar_power') | float(none) %}
+          {{ ((p) / 1000) if p is not none else none }}
+        attributes:
+          sample_received_at: "{{ state_attr('sensor.anker_x1_ble_battery_power_raw', 'sample_received_at') }}"
+          source: local_ble
+      - name: "Anker X1 Local Grid Import Power"
+        unique_id: anker_x1_local_grid_import_power
+        unit_of_measurement: kW
+        device_class: power
+        state_class: measurement
+        availability: >-
+          {{ is_state('binary_sensor.anker_x1_ble_telemetry_available', 'on') and is_number(states('sensor.anker_x1_ble_grid_power_raw')) }}
+        state: >-
+          {% set p = states('sensor.anker_x1_ble_grid_power_raw') | float(none) %}
+          {{ (([0, p] | max) / 1000) if p is not none else none }}
+        attributes:
+          sample_received_at: "{{ state_attr('sensor.anker_x1_ble_battery_power_raw', 'sample_received_at') }}"
+          source: local_ble
+      - name: "Anker X1 Local Grid Export Power"
+        unique_id: anker_x1_local_grid_export_power
+        unit_of_measurement: kW
+        device_class: power
+        state_class: measurement
+        availability: >-
+          {{ is_state('binary_sensor.anker_x1_ble_telemetry_available', 'on') and is_number(states('sensor.anker_x1_ble_grid_power_raw')) }}
+        state: >-
+          {% set p = states('sensor.anker_x1_ble_grid_power_raw') | float(none) %}
+          {{ (([0, -p] | max) / 1000) if p is not none else none }}
+        attributes:
+          sample_received_at: "{{ state_attr('sensor.anker_x1_ble_battery_power_raw', 'sample_received_at') }}"
+          source: local_ble
+      - name: "Anker X1 Local Battery Charge Power"
+        unique_id: anker_x1_local_battery_charge_power
+        unit_of_measurement: kW
+        device_class: power
+        state_class: measurement
+        availability: >-
+          {{ is_state('binary_sensor.anker_x1_ble_telemetry_available', 'on') and is_number(states('sensor.anker_x1_ble_battery_power')) }}
+        state: >-
+          {% set p = states('sensor.anker_x1_ble_battery_power') | float(none) %}
+          {{ (([0, p] | max) / 1000) if p is not none else none }}
+        attributes:
+          sample_received_at: "{{ state_attr('sensor.anker_x1_ble_battery_power_raw', 'sample_received_at') }}"
+          source: local_ble
+      - name: "Anker X1 Local Battery Discharge Power"
+        unique_id: anker_x1_local_battery_discharge_power
+        unit_of_measurement: kW
+        device_class: power
+        state_class: measurement
+        availability: >-
+          {{ is_state('binary_sensor.anker_x1_ble_telemetry_available', 'on') and is_number(states('sensor.anker_x1_ble_battery_power')) }}
+        state: >-
+          {% set p = states('sensor.anker_x1_ble_battery_power') | float(none) %}
+          {{ (([0, -p] | max) / 1000) if p is not none else none }}
+        attributes:
+          sample_received_at: "{{ state_attr('sensor.anker_x1_ble_battery_power_raw', 'sample_received_at') }}"
+          source: local_ble

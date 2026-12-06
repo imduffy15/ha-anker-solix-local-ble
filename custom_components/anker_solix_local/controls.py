@@ -1,0 +1,126 @@
+"""Explicit writable schemas; never expose arbitrary register writes."""
+from dataclasses import dataclass
+from decimal import Decimal
+from ipaddress import IPv4Address
+from datetime import datetime, timezone
+
+from homeassistant.helpers.entity import DeviceInfo, EntityCategory
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .ble.properties import Property
+from .diagnostics import FIELDS
+
+
+@dataclass(frozen=True)
+class Control:
+    key: str
+    name: str
+    platform: str
+    options: tuple = ()  # (wire value, label)
+    minimum: float = 0
+    maximum: float = 1
+    step: float = 1
+    scale: int = 1
+    unit: str | None = None
+
+    @property
+    def prop(self):
+        row = FIELDS[self.key]
+        return Property(row[2], row[3], row[4])
+
+    def encode(self, value):
+        if self.platform == "text":
+            return int(IPv4Address(value))
+        if self.platform == "switch":
+            if type(value) is not bool:
+                raise ValueError("Expected on or off")
+            return int(value)
+        if self.platform == "select":
+            for raw, label in self.options:
+                if value == label:
+                    return raw
+            raise ValueError("Unsupported option")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("Expected a number")
+        number = Decimal(str(value))
+        if not number.is_finite() or not Decimal(str(self.minimum)) <= number <= Decimal(str(self.maximum)):
+            raise ValueError("Value outside allowed range")
+        if (number - Decimal(str(self.minimum))) % Decimal(str(self.step)):
+            raise ValueError("Value does not match step")
+        return int(number * self.scale)
+
+    def decode(self, raw):
+        if self.platform == "text":
+            try:
+                return str(IPv4Address(raw)) if raw is not None else None
+            except ValueError:
+                return None
+        if self.platform == "switch":
+            return bool(raw) if raw in (0, 1) else None
+        if self.platform == "select":
+            return dict(self.options).get(raw)
+        if not isinstance(raw, int):
+            return None
+        value = raw / self.scale
+        return value if self.minimum <= value <= self.maximum else None
+
+
+CONTROLS = (
+    Control("modbus_i_p", "Modbus IP", "text"),
+    Control("shift_mode", "Operating mode", "select", ((0, "Self consumption"), (1, "Time of use"), (2, "Off grid"), (11, "Bill saving"), (16, "Time slots"), (20, "Smart"))),
+    Control("modbus_choose", "Modbus mode", "select", ((0, "Disabled"), (1, "TCP"), (2, "RTU"))),
+    Control("modbus_baud_rate", "Modbus baud rate", "select", tuple(enumerate(("9600", "14400", "19200", "38400", "57600", "115200")))),
+    Control("heat_pump_mode", "Heat pump mode", "select", ((0, "Manual"), (1, "Automatic"), (2, "Schedule"))),
+    Control("battery_reserve", "Battery reserve", "number", maximum=100, unit="%"),
+    Control("peak_shaving_value", "Peak shaving limit", "number", maximum=60000, unit="W"),
+    Control("modbus_port", "Modbus TCP port", "number", minimum=1, maximum=65535),
+    Control("modbus_slave_id", "Modbus slave ID", "number", minimum=1, maximum=247),
+    Control("heat_pump_active_rate_power", "Heat pump activation power", "number", minimum=500, maximum=30000, unit="W"),
+    Control("heat_pump_active_time", "Heat pump active time", "number", minimum=5, maximum=300, unit="min"),
+    Control("heat_pump_starting_protection_delay", "Heat pump restart delay", "number", minimum=5, maximum=60, unit="min"),
+    Control("software_power_export_limit_input", "Software export limit", "number", maximum=100, step=0.1, scale=10, unit="%"),
+    Control("hardware_power_export_limit_input", "Hardware export limit", "number", maximum=100, step=0.1, scale=10, unit="%"),
+    *(Control(key, name, "switch") for key, name in (
+        ("grid_charging", "Allow grid charging"),
+        ("peak_shaving", "Peak shaving"),
+        ("manual_backup_power_enable", "Scheduled backup"),
+        ("auto_disaster", "Storm guard"),
+        ("heat_pump_s_g_enable", "Heat pump SG Ready"),
+        ("heat_pump_work", "Heat pump manual output"),
+        ("software_power_export_limit_enable", "Software export limiting"),
+        ("hardware_power_export_limit_enable", "Hardware export limiting"),
+        ("power_on_or_off", "System power"),
+    )),
+)
+CONTROL_MAP = {row.key: row for row in CONTROLS}
+
+
+class X1Control(CoordinatorEntity):
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator, description):
+        super().__init__(coordinator)
+        self.description = description
+        self.key = description.key
+        self._attr_name = description.name
+        self._attr_unique_id = f"{coordinator.entry.unique_id}_control_{self.key}"
+        self._attr_device_info = DeviceInfo(identifiers={("anker_solix_local", coordinator.entry.unique_id)})
+
+    @property
+    def value(self):
+        raw = self.coordinator.data.get("diagnostics", {}).get(self.key, {}).get("value")
+        return self.description.decode(raw)
+
+    @property
+    def available(self):
+        row = self.coordinator.data.get("diagnostics", {}).get(self.key, {})
+        stamp = row.get("read_at")
+        return (super().available and not self.coordinator.control_busy and stamp is not None
+                and (datetime.now(timezone.utc) - stamp).total_seconds() <= max(90, FIELDS[self.key][5] * 2)
+                and self.value is not None)
+
+    async def write(self, value):
+        raw = self.description.encode(value)
+        await self.coordinator.async_write_settings({self.key: (self.description.prop, raw)})
