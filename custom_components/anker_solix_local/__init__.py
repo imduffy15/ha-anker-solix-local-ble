@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN as DOMAIN, PLATFORMS
 from .coordinator import X1Coordinator
 from .services import async_register_services
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type X1ConfigEntry = ConfigEntry[X1Coordinator]
 
@@ -26,13 +29,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: X1ConfigEntry) -> bool:
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.start()
-    entry.async_on_unload(entry.add_update_listener(_reload))
     return True
-
-
-async def _reload(hass: HomeAssistant, entry: X1ConfigEntry) -> None:
-    """Reload config entry when options or data are updated."""
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: X1ConfigEntry) -> bool:

@@ -1,314 +1,450 @@
-"""Tests for sensor, binary_sensor, select, number, switch, and text entities."""
+"""Real Home Assistant entity, registry, service-call, and control validation tests."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from datetime import UTC, datetime
+import time
+from unittest.mock import AsyncMock, patch
 
-from homeassistant.components.sensor import SensorStateClass
+from homeassistant.components.number import ATTR_VALUE, SERVICE_SET_VALUE
+from homeassistant.components.select import ATTR_OPTION, SERVICE_SELECT_OPTION
+from homeassistant.components.switch import SERVICE_TURN_OFF, SERVICE_TURN_ON
+from homeassistant.components.text import SERVICE_SET_VALUE as TEXT_SET_VALUE
+from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
 
-from custom_components.anker_solix_local.binary_sensor import X1Available
-from custom_components.anker_solix_local.ble.properties import PropertyValue
-from custom_components.anker_solix_local.controls import CONTROL_MAP, CONTROLS
-from custom_components.anker_solix_local.coordinator import X1Coordinator
-from custom_components.anker_solix_local.diagnostics import (
-    ENABLED_BY_DEFAULT_DIAGNOSTICS,
-    FIELD_DEFINITIONS,
-    FIELDS,
+from custom_components.anker_solix_local.ble.properties import Property, PropertyValue
+from custom_components.anker_solix_local.ble.readings import Readings
+from custom_components.anker_solix_local.ble.voltage import ElectricalReadings, PackElectrical
+from custom_components.anker_solix_local.const import DOMAIN
+from custom_components.anker_solix_local.controls import (
+    CONTROL_MAP,
+    CONTROLS,
+    REDUNDANT_SENSOR_KEYS,
 )
-from custom_components.anker_solix_local.grid_profiles import GRID_PROFILES, profile_info
-from custom_components.anker_solix_local.number import X1Number
-from custom_components.anker_solix_local.select import X1ConfigurationSelect, X1Select
-from custom_components.anker_solix_local.sensor import DESCRIPTIONS, X1Diagnostic, X1Sensor
-from custom_components.anker_solix_local.switch import X1Switch
-from custom_components.anker_solix_local.text import X1Text
+from custom_components.anker_solix_local.coordinator import FieldSample, X1Coordinator
+from custom_components.anker_solix_local.fields import FIELDS
+from custom_components.anker_solix_local.grid_profiles import (
+    GRID_PROFILES,
+    country_name,
+    profile_info,
+)
 from custom_components.anker_solix_local.timezone import timezone_names, timezone_settings
-from tests.conftest import make_fake_entry
+from tests.conftest import TEST_ADDRESS, make_config_entry
 
 
-def _make_coord(options=None) -> X1Coordinator:
-    c = object.__new__(X1Coordinator)
-    c.entry = make_fake_entry(options=options or {})  # type: ignore[assignment]
-    c.config_entry = None
-    c.running = True
-    c.last_update_success = False
-    c.data = {}
-    c.source = "test-proxy"
-    c.rssi = -72
-    c.connection_count = 1
-    c.failure_count = 0
-    c.sample_count = 5
-    c.last_error = None
-    c.control_busy = False
-    c.control_tasks = set()
-    c.profile_data = {}
-    c.field_data = {}
-    c.field_due = {}
-    c.io_lock = __import__("asyncio").Lock()
-    c.async_update_listeners = Mock()  # type: ignore[method-assign]
-    c._watchdog = Mock()  # type: ignore[method-assign]
-    c.async_set_updated_data = lambda data: setattr(c, "data", data)  # type: ignore[method-assign]
-    return c
-
-
-async def test_sensor_retention_zeroes_freshness_and_ha_rendering(tmp_path) -> None:
-    c = _make_coord(options={"battery_sign": 1})
-    sensors = [
-        X1Sensor(c, *next(d for d in DESCRIPTIONS if d[0] == key))
-        for key in (
-            "soc_percent",
-            "battery_power",
-            "inverter_ac_voltage",
-            "grid_profile",
-            "wifi_ssid",
-        )
-    ]
-    diagnostic = X1Diagnostic(c, FIELDS["country"])
-    sensors.append(diagnostic)
-    connectivity = X1Available(c)
-
-    # Startup waits for first valid sample
-    assert all(not s.available and s.native_value is None for s in sensors)
-    assert connectivity.available and not connectivity.is_on
-
-    # Live data arrives
+def _populate_live_state(coordinator: X1Coordinator) -> None:
     now = datetime.now(UTC)
-    c.last_update_success = True
-    c.data = {
-        "soc_percent": 80.0,
-        "battery_power_w": 120,
-        "battery_sample_time": now,
-        "inverter_ac_voltage": 229.7,
-        "voltage_sample_time": now,
-        "grid_profile_code": 22,
-        "grid_profile_read_at": now,
-        "wifi_ssid": "test-network",
-        "wifi_read_at": now,
-        "diagnostics": {"country": {"value": 20, "read_at": now}},
+    mono = time.monotonic()
+    coordinator.source = "0C:8B:95:00:00:02"
+    coordinator.rssi = -68
+    coordinator.sample_monotonic = mono
+    coordinator.sample_count = 10
+    coordinator.connection_count = 1
+    coordinator.failure_count = 2
+    coordinator._readings = Readings(
+        soc_percent=82.5,
+        solar_power_w=2400.0,
+        battery_power_w=900,
+        grid_power_w=-400.0,
+        load_power_w=1100.0,
+        solar_energy_today_wh=6500.0,
+        solar_energy_total_wh=125000.0,
+        solar_to_load_power=1100,
+        solar_to_battery_power=900,
+        solar_to_grid_power=400,
+        battery_to_load_power=0,
+        battery_to_grid_power=0,
+        grid_to_battery_power=0,
+        grid_to_load_power=0,
+        ev_charger_power=0,
+        solar_to_ev_charger_power=0,
+        grid_to_ev_charger_power=0,
+        battery_to_ev_charger_power=0,
+    )
+    coordinator._battery_sample_at = now
+    coordinator._read_duration_s = 0.42
+    coordinator._electrical = ElectricalReadings(
+        inverter_ac_voltage=231.4,
+        inverter_ac_current_raw=-1.75,
+        pv1_voltage=205.2,
+        pv1_current=5.5,
+        pv2_voltage=210.0,
+        pv2_current=6.0,
+        packs=(PackElectrical("BATPACK00001234", 448.2, 2.05),),
+    )
+    coordinator._electrical_read_at = now
+    coordinator._electrical_monotonic = mono
+    coordinator._wifi_ssid = "InverterWiFi"
+    coordinator._wifi_read_at = now
+    coordinator._wifi_monotonic = mono
+    coordinator._fields = {
+        "system_status": FieldSample(1, now, mono),
+        "bat_state": FieldSample(2, now, mono),
+        "pv_state": FieldSample(1, now, mono),
+        "real_grid_state": FieldSample(1, now, mono),
+        "system_grid_state": FieldSample(1, now, mono),
+        "shift_mode": FieldSample(0, now, mono),
+        "modbus_choose": FieldSample(1, now, mono),
+        "modbus_baud_rate": FieldSample(0, now, mono),
+        "heat_pump_mode": FieldSample(1, now, mono),
+        "battery_reserve": FieldSample(20, now, mono),
+        "peak_shaving_value": FieldSample(3000, now, mono),
+        "modbus_port": FieldSample(502, now, mono),
+        "modbus_slave_id": FieldSample(1, now, mono),
+        "heat_pump_active_rate_power": FieldSample(1500, now, mono),
+        "heat_pump_active_time": FieldSample(30, now, mono),
+        "heat_pump_starting_protection_delay": FieldSample(10, now, mono),
+        "software_power_export_limit_input": FieldSample(755, now, mono),
+        "hardware_power_export_limit_input": FieldSample(1000, now, mono),
+        "grid_charging": FieldSample(1, now, mono),
+        "peak_shaving": FieldSample(0, now, mono),
+        "manual_backup_power_enable": FieldSample(0, now, mono),
+        "auto_disaster": FieldSample(1, now, mono),
+        "heat_pump_s_g_enable": FieldSample(0, now, mono),
+        "heat_pump_work": FieldSample(0, now, mono),
+        "software_power_export_limit_enable": FieldSample(1, now, mono),
+        "hardware_power_export_limit_enable": FieldSample(0, now, mono),
+        "power_on_or_off": FieldSample(1, now, mono),
+        "modbus_i_p": FieldSample("192.168.1.50", now, mono),
+        "country": FieldSample(20, now, mono),
+        "region_spec": FieldSample(1, now, mono),
+        "grid_profile": FieldSample(22, now, mono),
+        "time_zone_setting": FieldSample("Europe/Dublin", now, mono),
+        "posix": FieldSample("IST-1GMT0,M10.5.0,M3.5.0/1", now, mono),
+        "manual_backup_power": FieldSample("x" * 300, now, mono),
     }
-    old_values = [s.native_value for s in sensors]
-    assert all(s.available and s.telemetry_fresh for s in sensors)
-    assert connectivity.is_on
-    assert connectivity.extra_state_attributes["rssi_at_connect"] == -72
-
-    hass = HomeAssistant(str(tmp_path))
-    hass.data["integrations"] = {}
-    battery = sensors[0]
-    battery.hass = hass
-    battery.entity_id = "sensor.test_battery"
-    battery.async_write_ha_state()
-    assert hass.states.get(battery.entity_id).state == "80.0"
-
-    # Disconnect retains last valid reading and marks value_retained
-    c.last_update_success = False
-    c.data = {}
-    assert [s.native_value for s in sensors] == old_values
-    assert all(s.available and not s.telemetry_fresh for s in sensors)
-    assert all(s.extra_state_attributes["value_retained"] for s in sensors)
-    assert diagnostic.extra_state_attributes["last_read"] == now.isoformat()
-    assert sensors[1].extra_state_attributes["sample_received_at"] == now.isoformat()
-    assert not connectivity.is_on
-    battery.async_write_ha_state()
-    assert hass.states.get(battery.entity_id).state == "80.0"
-    assert hass.states.get(battery.entity_id).attributes["value_retained"]
-
-    # Recovery updates directly including valid zeroes
-    c.last_update_success = True
-    c.data = {"soc_percent": 0.0, "battery_power_w": 0, "battery_sample_time": now}
-    assert battery.native_value == 0.0 and battery.available
-    assert sensors[1].native_value == 0 and sensors[1].available
-    battery.async_write_ha_state()
-    assert hass.states.get(battery.entity_id).state == "0.0"
-    assert not hass.states.get(battery.entity_id).attributes["value_retained"]
-
-    # Per-field stale cutoffs
-    c.data.update(
-        {
-            "inverter_ac_voltage": 220,
-            "voltage_sample_time": now - timedelta(seconds=21),
-            "grid_profile_code": 250,
-            "grid_profile_read_at": now - timedelta(seconds=91),
-        }
-    )
-    assert sensors[2].native_value == old_values[2] and not sensors[2].telemetry_fresh
-    assert sensors[3].native_value == old_values[3] and not sensors[3].telemetry_fresh
-    c.data["voltage_sample_time"] = datetime.now(UTC)
-    c.data["grid_profile_read_at"] = datetime.now(UTC)
-    assert sensors[2].native_value == 220
-    assert sensors[3].native_value == "Unknown profile (250)"
+    coordinator._publish_state(mark_success=True)
 
 
-def test_sensor_state_classes_device_info_and_disabled_by_default() -> None:
-    c = _make_coord()
-    rssi = X1Sensor(c, *next(d for d in DESCRIPTIONS if d[0] == "rssi_at_connect"))
-    assert rssi.state_class == SensorStateClass.MEASUREMENT
-    samples = X1Sensor(c, *next(d for d in DESCRIPTIONS if d[0] == "sample_count"))
-    assert samples.state_class == SensorStateClass.TOTAL_INCREASING
-    assert rssi.device_info is not None
-    assert ("bluetooth", "30:76:f5:00:00:01") in rssi.device_info["connections"]
+@pytest.mark.usefixtures("mock_bluetooth_dependency")
+async def test_full_ha_setup_entities_derived_power_packs_and_honest_availability(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    device_registry: dr.DeviceRegistry,
+) -> None:
+    entry = make_config_entry()
+    entry.add_to_hass(hass)
 
-    enabled_diag = X1Diagnostic(c, FIELDS["shift_mode"])
-    raw_diag = X1Diagnostic(c, FIELDS["config_flag1"])
-    assert enabled_diag.entity_registry_enabled_default is True
-    assert raw_diag.entity_registry_enabled_default is False
-    assert set(ENABLED_BY_DEFAULT_DIAGNOSTICS).issubset(FIELDS)
+    with patch.object(X1Coordinator, "_run", new=AsyncMock()):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator: X1Coordinator = entry.runtime_data
 
+        # Device registry has Bluetooth connection
+        devices = dr.async_entries_for_config_entry(device_registry, entry.entry_id)
+        assert len(devices) == 1
+        assert (dr.CONNECTION_BLUETOOTH, dr.format_mac(TEST_ADDRESS)) in devices[0].connections
 
-async def test_all_controls_validation_and_configuration_selects() -> None:
-    c = _make_coord()
-    c.last_update_success = True
-    c.data = {"battery_power_w": 123}
-    c.client = SimpleNamespace(  # type: ignore[assignment]
-        connected=True,
-        set_verified_settings=AsyncMock(
-            side_effect=lambda items: [PropertyValue(p, p.encode_value(v)) for p, v in items]
-        ),
-    )
+        # Zero duplicate diagnostic sensors for settings that already have controls
+        reg_entries = er.async_entries_for_config_entry(entity_registry, entry.entry_id)
+        sensor_unique_ids = {e.unique_id for e in reg_entries if e.domain == "sensor"}
+        for key in REDUNDANT_SENSOR_KEYS:
+            assert f"{TEST_ADDRESS}_{key}" not in sensor_unique_ids
 
-    cls_map = {"number": X1Number, "select": X1Select, "switch": X1Switch, "text": X1Text}
-    for definition in CONTROLS:
-        sample = (
-            "192.0.2.1"
-            if definition.platform == "text"
-            else True
-            if definition.platform == "switch"
-            else definition.options[0][1]
-            if definition.platform == "select"
-            else definition.minimum
+        # Undocumented raw fields default to disabled; key status sensors default to enabled
+        flag_entry = entity_registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{TEST_ADDRESS}_config_flag1"
         )
-        raw = definition.encode(sample)
-        c.field_data[definition.key] = {
-            "value": "192.0.2.1" if definition.platform == "text" else raw,
-            "read_at": datetime.now(UTC),
-        }
-        c.data["diagnostics"] = dict(c.field_data)
-        entity = cls_map[definition.platform](c, definition)
-        assert entity.available
-        assert entity.state is not None
-        await entity.write(sample)
-        assert c.data["battery_power_w"] == 123
-        c.field_data[definition.key]["read_at"] = datetime.now(UTC) - timedelta(seconds=700)
-        assert not entity.available
+        assert flag_entry is not None
+        assert (
+            entity_registry.async_get(flag_entry).disabled_by
+            is er.RegistryEntryDisabler.INTEGRATION
+        )  # type: ignore[union-attr]
 
-    # Invalid values raise ServiceValidationError
-    num_entity = X1Number(c, CONTROL_MAP["software_power_export_limit_input"])
-    for bad in (True, 0.05, -1, 100.1, float("nan"), float("inf")):
-        with pytest.raises(ServiceValidationError):
-            await num_entity.write(bad)
+        # Populate live state -> verify real HA states, derived directional powers, dynamic packs
+        _populate_live_state(coordinator)
+        await hass.async_block_till_done()
 
-    text_entity = X1Text(c, CONTROL_MAP["modbus_i_p"])
-    with pytest.raises(ServiceValidationError):
-        await text_entity.async_set_value("not-an-ip")
+        assert hass.states.get("binary_sensor.anker_x1_ble_telemetry_available").state == STATE_ON  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_battery_level").state == "82.5"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_solar_power").state == "2400.0"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_battery_power").state == "900"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_battery_charge_power").state == "900"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_battery_discharge_power").state == "0"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_grid_import_power").state == "0"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_grid_export_power").state == "400"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_inverter_ac_voltage").state == "231.4"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_wi_fi_ssid").state == "InverterWiFi"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_grid_profile").state == "EN50549_1_IRL"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_configured_country").state == "Ireland"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_manual_backup_schedule").state == "Available"  # type: ignore[union-attr]
 
-    assert CONTROL_MAP["software_power_export_limit_input"].encode(45.6) == 456
-    assert CONTROL_MAP["modbus_baud_rate"].encode("115200") == 5
-    assert CONTROL_MAP["heat_pump_mode"].encode("Automatic") == 1
-    assert CONTROL_MAP["shift_mode"].decode(255) is None
-    assert CONTROL_MAP["grid_charging"].decode(65535) is None
+        # Dynamic battery pack entities discovered with translated placeholders
+        assert hass.states.get("sensor.anker_x1_ble_battery_1234_voltage").state == "448.2"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_battery_1234_current_raw").state == "2.05"  # type: ignore[union-attr]
 
-    # Grid profile EU region guard & timezone validation
-    now = datetime.now(UTC)
-    c.data.update(
-        {
-            "grid_profile_code": 22,
-            "grid_profile_read_at": now,
-            "diagnostics": {
-                "country": {"value": 20, "read_at": now},
-                "region_spec": {"value": 1, "read_at": now},
-                "time_zone_setting": {"value": "Europe/Dublin", "read_at": now},
-                "posix": {"value": "IST-1GMT0,M10.5.0,M3.5.0/1", "read_at": now},
+        # Enabling a disabled raw diagnostic sensor promotes it into watched_fields
+        assert "config_flag1" not in coordinator._watched_fields
+        entity_registry.async_update_entity(flag_entry, disabled_by=None)
+        await hass.async_block_till_done()
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = entry.runtime_data
+        assert "config_flag1" in coordinator._watched_fields
+
+        # Populate then simulate BLE disconnect -> honest unavailability, counters remain live!
+        _populate_live_state(coordinator)
+        await hass.async_block_till_done()
+        coordinator.failure_count = 3
+        coordinator._invalidate("Bluetooth disconnected")
+        await hass.async_block_till_done()
+
+        assert hass.states.get("binary_sensor.anker_x1_ble_telemetry_available").state == STATE_OFF  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_solar_power").state == STATE_UNAVAILABLE  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_grid_export_power").state == STATE_UNAVAILABLE  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_ble_failure_count").state == "3"  # type: ignore[union-attr]
+        assert hass.states.get("sensor.anker_x1_ble_ble_sample_count").state == "10"  # type: ignore[union-attr]
+
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+@pytest.mark.usefixtures("mock_bluetooth_dependency")
+async def test_configuration_controls_via_real_ha_services(hass: HomeAssistant) -> None:
+    entry = make_config_entry()
+    entry.add_to_hass(hass)
+
+    with patch.object(X1Coordinator, "_run", new=AsyncMock()):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator: X1Coordinator = entry.runtime_data
+        _populate_live_state(coordinator)
+        await hass.async_block_till_done()
+
+        coordinator.async_write_settings = AsyncMock()  # type: ignore[method-assign]
+
+        # Select (single-property)
+        assert hass.states.get("select.anker_x1_ble_operating_mode").state == "Self consumption"  # type: ignore[union-attr]
+        await hass.services.async_call(
+            "select",
+            SERVICE_SELECT_OPTION,
+            {ATTR_ENTITY_ID: "select.anker_x1_ble_operating_mode", ATTR_OPTION: "Time of use"},
+            blocking=True,
+        )
+        coordinator.async_write_settings.assert_awaited_with(
+            {"shift_mode": (FIELDS["shift_mode"].prop, 1)}
+        )
+
+        # Coupled select: Country and grid profile
+        assert (
+            hass.states.get("select.anker_x1_ble_country_and_grid_profile").state  # type: ignore[union-attr]
+            == "Ireland / EN50549_1_IRL"
+        )
+        await hass.services.async_call(
+            "select",
+            SERVICE_SELECT_OPTION,
+            {
+                ATTR_ENTITY_ID: "select.anker_x1_ble_country_and_grid_profile",
+                ATTR_OPTION: "Germany / VDE-AR-N 4105",
             },
-        }
-    )
-    grid_sel = X1ConfigurationSelect(
-        c, "grid_profile", "Country and grid profile", list(GRID_PROFILES)
-    )
-    assert grid_sel.available and grid_sel.current_option == "Ireland / EN50549_1_IRL"
-    await grid_sel.async_select_option("Germany / VDE-AR-N 4105")
+            blocking=True,
+        )
+        coordinator.async_write_settings.assert_awaited_with(
+            {
+                "region_spec": (FIELDS["region_spec"].prop, 1),
+                "country": (FIELDS["country"].prop, 1),
+                "grid_profile": (FIELDS["grid_profile"].prop, 3),
+            }
+        )
 
-    # Non-EU hardware refuses EU grid profile writes
-    c.data["diagnostics"]["region_spec"]["value"] = 2
-    with pytest.raises(HomeAssistantError, match="different hardware region"):
-        await grid_sel.async_select_option("Germany / VDE-AR-N 4105")
-    with pytest.raises(ServiceValidationError):
-        await grid_sel.async_select_option("Nonexistent")
+        # Coupled select: Timezone writes both IANA name and POSIX rule
+        assert hass.states.get("select.anker_x1_ble_timezone").state == "Europe/Dublin"  # type: ignore[union-attr]
+        await hass.services.async_call(
+            "select",
+            SERVICE_SELECT_OPTION,
+            {ATTR_ENTITY_ID: "select.anker_x1_ble_timezone", ATTR_OPTION: "Europe/Berlin"},
+            blocking=True,
+        )
+        tz_written = coordinator.async_write_settings.await_args.args[0]
+        assert tz_written["time_zone_setting"][1] == b"Europe/Berlin"
+        assert b"CET" in tz_written["posix"][1]
 
-    # Timezone & profile helpers
-    assert "Europe/Dublin" in timezone_names()
-    for invalid in ("../../etc/passwd", "Europe/Fake", "localtime"):
+        # Number (scaled 0.1% step)
+        assert hass.states.get("number.anker_x1_ble_software_export_limit").state == "75.5"  # type: ignore[union-attr]
+        await hass.services.async_call(
+            "number",
+            SERVICE_SET_VALUE,
+            {ATTR_ENTITY_ID: "number.anker_x1_ble_software_export_limit", ATTR_VALUE: 50.5},
+            blocking=True,
+        )
+        coordinator.async_write_settings.assert_awaited_with(
+            {
+                "software_power_export_limit_input": (
+                    FIELDS["software_power_export_limit_input"].prop,
+                    505,
+                )
+            }
+        )
+
+        # Switch
+        assert hass.states.get("switch.anker_x1_ble_allow_grid_charging").state == STATE_ON  # type: ignore[union-attr]
+        await hass.services.async_call(
+            "switch",
+            SERVICE_TURN_OFF,
+            {ATTR_ENTITY_ID: "switch.anker_x1_ble_allow_grid_charging"},
+            blocking=True,
+        )
+        coordinator.async_write_settings.assert_awaited_with(
+            {"grid_charging": (FIELDS["grid_charging"].prop, 0)}
+        )
+        await hass.services.async_call(
+            "switch",
+            SERVICE_TURN_ON,
+            {ATTR_ENTITY_ID: "switch.anker_x1_ble_allow_grid_charging"},
+            blocking=True,
+        )
+        coordinator.async_write_settings.assert_awaited_with(
+            {"grid_charging": (FIELDS["grid_charging"].prop, 1)}
+        )
+
+        # Text (IPv4)
+        assert hass.states.get("text.anker_x1_ble_modbus_ip").state == "192.168.1.50"  # type: ignore[union-attr]
+        await hass.services.async_call(
+            "text",
+            TEXT_SET_VALUE,
+            {ATTR_ENTITY_ID: "text.anker_x1_ble_modbus_ip", ATTR_VALUE: "10.0.0.5"},
+            blocking=True,
+        )
+        coordinator.async_write_settings.assert_awaited_with(
+            {"modbus_i_p": (FIELDS["modbus_i_p"].prop, 0x0A000005)}
+        )
+
+        # Non-EU hardware region refuses EU grid profile writes
+        now = datetime.now(UTC)
+        mono = time.monotonic()
+        coordinator._fields["region_spec"] = FieldSample(2, now, mono)
+        coordinator._publish_state()
+        await hass.async_block_till_done()
+        assert (
+            hass.states.get("select.anker_x1_ble_country_and_grid_profile").state  # type: ignore[union-attr]
+            == STATE_UNAVAILABLE
+        )
+
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+def test_control_codecs_field_decoders_grid_profiles_and_timezones() -> None:
+    assert len(CONTROLS) == 23
+
+    # Text IPv4 codec validation
+    ip_ctrl = CONTROL_MAP["modbus_i_p"]
+    assert ip_ctrl.encode(" 192.168.1.10 ") == 0xC0A8010A
+    assert ip_ctrl.decode("192.168.1.10") == "192.168.1.10"
+    assert ip_ctrl.decode("not-an-ip") is None
+    assert ip_ctrl.decode(123) is None
+    with pytest.raises(ValueError, match="IPv4"):
+        ip_ctrl.encode(12345)
+
+    # Switch codec validation
+    sw_ctrl = CONTROL_MAP["grid_charging"]
+    assert sw_ctrl.encode(True) == 1 and sw_ctrl.decode(1) is True
+    assert sw_ctrl.decode(2) is None
+    with pytest.raises(ValueError, match="on or off"):
+        sw_ctrl.encode(1)
+
+    # Select codec validation
+    sel_ctrl = CONTROL_MAP["shift_mode"]
+    assert sel_ctrl.encode("Smart") == 20 and sel_ctrl.decode(20) == "Smart"
+    assert sel_ctrl.decode(99) is None
+    with pytest.raises(ValueError, match="Unsupported"):
+        sel_ctrl.encode("Unknown")
+
+    # Number codec validation
+    num_ctrl = CONTROL_MAP["software_power_export_limit_input"]
+    assert num_ctrl.encode(12.5) == 125 and num_ctrl.decode(125) == 12.5
+    assert num_ctrl.decode(True) is None
+    assert num_ctrl.decode(9999) is None
+    for bad in (True, "50", float("nan"), -1, 101, 12.34):
         with pytest.raises(ValueError):
-            timezone_settings(invalid)
-    tz = timezone_settings("Europe/Dublin")
-    assert tz["time_zone_setting"][1] == b"Europe/Dublin"
-    assert tz["posix"][1] == b"IST-1GMT0,M10.5.0,M3.5.0/1"
+            num_ctrl.encode(bad)
 
-    assert profile_info(22) == ("EN50549_1_IRL", "Ireland")
-    assert profile_info(4) == ("G99", "United Kingdom")
-    assert profile_info(3) == ("VDE-AR-N 4105", None)
-    assert profile_info(3, 1) == ("VDE-AR-N 4105", "Germany")
+    # Field decoders
+    assert (
+        FIELDS["manual_backup_power"].decode(PropertyValue(Property(0xF00C, 0), b'{"a":1}\x00'))
+        == '{"a":1}'
+    )
+    assert (
+        FIELDS["modbus_i_p"].decode(PropertyValue(Property(0x0057, 3), b"\x01\x02\x00\xc0"))
+        == "192.0.2.1"
+    )
+    with pytest.raises(Exception, match="Invalid"):
+        FIELDS["battery_reserve"].decode(
+            PropertyValue(Property(0x0001, 2), (105).to_bytes(2, "little"))
+        )
+    with pytest.raises(Exception, match="Invalid"):
+        FIELDS["manual_backup_power"].decode(PropertyValue(Property(0xF00C, 0), b"{bad json"))
+
+    # Grid profiles
+    assert len(GRID_PROFILES) == 22
+    assert country_name(None) is None
+    assert country_name(20) == "Ireland"
+    assert profile_info(None) == (None, None)
     assert profile_info(999) == (None, None)
-    assert len({row[0] for row in FIELD_DEFINITIONS}) == len(FIELD_DEFINITIONS)
+    assert profile_info(22) == ("EN50549_1_IRL", "Ireland")
+    # Profile 3 is shared by Germany (1), Ukraine (19), Hungary (24)
+    assert profile_info(3) == ("VDE-AR-N 4105", None)
+    assert profile_info(3, 19) == ("VDE-AR-N 4105", "Ukraine")
 
-
-async def test_platform_setup_entries_and_dynamic_pack_discovery(tmp_path) -> None:
-    from custom_components.anker_solix_local import (
-        binary_sensor as bs_mod,
-        number as num_mod,
-        select as sel_mod,
-        sensor as sen_mod,
-        switch as sw_mod,
-        text as txt_mod,
-    )
-
-    hass = HomeAssistant(str(tmp_path))
-    c = _make_coord()
-    listeners = []
-    c.async_add_listener = lambda cb: listeners.append(cb) or (lambda: None)  # type: ignore[method-assign]
-    entry = c.entry
-    entry.runtime_data = c
-    entry.async_on_unload = Mock()
-
-    added_sensors = []
-    await sen_mod.async_setup_entry(hass, entry, lambda ents: added_sensors.extend(ents))  # type: ignore[arg-type]
-    initial_count = len(added_sensors)
-    assert initial_count == len(DESCRIPTIONS) + len(FIELD_DEFINITIONS)
-
-    # Dynamic battery pack discovery adds voltage & current entities once per serial
-    c.data["pack_ak70001234_voltage"] = 448.0
-    c.data["pack_ak70001234_current_raw"] = 1.5
-    for cb in listeners:
-        cb()
-    assert len(added_sensors) == initial_count + 2
-    for cb in listeners:
-        cb()
-    assert len(added_sensors) == initial_count + 2
-
-    # Other platform setups
-    for mod in (bs_mod, num_mod, sel_mod, sw_mod, txt_mod):
-        ents = []
-        await mod.async_setup_entry(hass, entry, lambda items, out=ents: out.extend(items))  # type: ignore[arg-type]
-        assert ents
-
-    # Exercise platform write wrappers
-    c.last_update_success = True
-    c.client = SimpleNamespace(  # type: ignore[assignment]
-        connected=True,
-        set_verified_settings=AsyncMock(
-            side_effect=lambda items: [PropertyValue(p, p.encode_value(v)) for p, v in items]
+    # Timezones
+    names = timezone_names()
+    assert "UTC" in names and "localtime" not in names
+    settings = timezone_settings("Europe/Dublin")
+    assert settings["time_zone_setting"][1] == b"Europe/Dublin"
+    with pytest.raises(ValueError, match="Unknown"):
+        timezone_settings("Mars/Olympus")
+    with (
+        patch("custom_components.anker_solix_local.timezone.TZPATH", ()),
+        patch(
+            "custom_components.anker_solix_local.timezone.files",
+            side_effect=ModuleNotFoundError("no tzdata"),
         ),
-    )
-    sw = X1Switch(c, CONTROL_MAP["grid_charging"])
-    await sw.async_turn_on()
-    await sw.async_turn_off()
-    num = X1Number(c, CONTROL_MAP["battery_reserve"])
-    await num.async_set_native_value(30)
-    sel = X1Select(c, CONTROL_MAP["modbus_choose"])
-    await sel.async_select_option("TCP")
-    tz_sel = X1ConfigurationSelect(c, "time_zone_setting", "Timezone", ["Europe/Dublin"])
-    tz_sel.hass = hass
-    await tz_sel.async_select_option("Europe/Dublin")
-    assert c.field_data["time_zone_setting"]["value"] == "Europe/Dublin"
+        pytest.raises(ValueError, match="unavailable"),
+    ):
+        timezone_settings("UTC")
+    with (
+        patch("custom_components.anker_solix_local.timezone.TZPATH", ()),
+        patch("custom_components.anker_solix_local.timezone.files") as mock_files,
+    ):
+        mock_files.return_value.joinpath.return_value.read_bytes.return_value = b"TZif2no-newline"
+        with pytest.raises(ValueError, match="footer"):
+            timezone_settings("UTC")
+
+
+async def test_configuration_select_validation_errors(hass: HomeAssistant) -> None:
+    from custom_components.anker_solix_local.select import X1ConfigurationSelect
+
+    entry = make_config_entry()
+    entry.add_to_hass(hass)
+    coordinator = X1Coordinator(hass, entry)
+    coordinator.hass = hass
+    _populate_live_state(coordinator)
+
+    gp_select = X1ConfigurationSelect(coordinator, "grid_profile", list(GRID_PROFILES))
+    gp_select.hass = hass
+    with pytest.raises(ServiceValidationError, match="Unsupported"):
+        await gp_select.async_select_option("Not/Real")
+
+    # Wrong region raises ServiceValidationError
+    now = datetime.now(UTC)
+    mono = time.monotonic()
+    coordinator._fields["region_spec"] = FieldSample(99, now, mono)
+    coordinator._publish_state()
+    with pytest.raises(ServiceValidationError, match="different hardware region"):
+        await gp_select.async_select_option("Germany / VDE-AR-N 4105")
+
+    tz_select = X1ConfigurationSelect(coordinator, "time_zone_setting", ["UTC", "Bad/Zone"])
+    tz_select.hass = hass
+    with pytest.raises(ServiceValidationError, match="Unknown"):
+        await tz_select.async_select_option("Bad/Zone")
+
+    # Single-property control rejects invalid input with ServiceValidationError
+    from custom_components.anker_solix_local.text import X1Text
+
+    text_entity = X1Text(coordinator, CONTROL_MAP["modbus_i_p"])
+    with pytest.raises(ServiceValidationError):
+        await text_entity.async_set_value("999.999.999.999")

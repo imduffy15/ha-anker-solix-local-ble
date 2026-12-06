@@ -2,32 +2,40 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 import voluptuous as vol
 
-from .ble.client import SolixClient
 from .const import DOMAIN
+
+if TYPE_CHECKING:
+    from . import X1ConfigEntry
 
 SERVICE_SCAN_WIFI = "scan_wifi"
 
 _SCAN_WIFI_SCHEMA = vol.Schema({vol.Optional("entry_id"): str})
 
 
-def _resolve_entry(hass: HomeAssistant, entry_id: str | None) -> Any:
+def _is_ready(entry: Any) -> bool:
+    return (
+        entry is not None
+        and entry.domain == DOMAIN
+        and entry.state is ConfigEntryState.LOADED
+        and getattr(entry, "runtime_data", None) is not None
+        and entry.runtime_data.running
+    )
+
+
+def _resolve_entry(hass: HomeAssistant, entry_id: str | None) -> X1ConfigEntry:
     if entry_id:
         entry = hass.config_entries.async_get_entry(entry_id)
-        if entry is None or entry.domain != DOMAIN or not getattr(entry, "runtime_data", None):
+        if not _is_ready(entry):
             raise ServiceValidationError("Select a loaded Anker SOLIX Local BLE integration")
-        return entry
-    loaded = [
-        entry
-        for entry in hass.config_entries.async_entries(DOMAIN)
-        if getattr(entry, "runtime_data", None) and entry.runtime_data.running
-    ]
+        return entry  # type: ignore[return-value]
+    loaded = [entry for entry in hass.config_entries.async_entries(DOMAIN) if _is_ready(entry)]
     if len(loaded) == 1:
         return loaded[0]
     if not loaded:
@@ -44,12 +52,7 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     async def scan(call: ServiceCall) -> dict[str, Any]:
         entry = _resolve_entry(hass, call.data.get("entry_id"))
-        coordinator = entry.runtime_data
-
-        async def operation(client: SolixClient) -> list[dict[str, Any]]:
-            return [asdict(network) for network in await client.scan_wifi()]
-
-        return {"networks": await coordinator.async_control(operation, timeout=60)}
+        return {"networks": await entry.runtime_data.async_scan_wifi()}
 
     hass.services.async_register(
         DOMAIN,

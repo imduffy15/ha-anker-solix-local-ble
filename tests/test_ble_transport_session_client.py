@@ -247,8 +247,29 @@ async def test_solix_client_verified_settings_and_wifi_flows() -> None:
     assert writes == []
 
     # Changed values written once and verified
+    # Already-equal settings skip both writes AND redundant verification reads
+    reads: list[int] = []
+    values = {1: b"\x14\x00", 3: b"\x01\x00"}
+    writes: list[tuple[int, bytes]] = []
+
+    async def fake_prop_with_reads(p, value=None):
+        if value is None:
+            reads.append(p.code)
+            return PropertyValue(p, values[p.code])
+        writes.append((p.code, value))
+        values[p.code] = value
+        return 6
+
+    client._property = fake_prop_with_reads  # type: ignore[method-assign]
+    same = await client.set_verified_settings([(reserve, 20), (charging, 1)])
+    assert writes == []
+    assert reads == [1, 3]
+    assert [v.as_int() for v in same] == [20, 1]
+
+    reads.clear()
     await client.set_verified_settings([(reserve, 21), (charging, 0)])
     assert writes == [(1, b"\x15\x00"), (3, b"\x00\x00")]
+    assert reads == [1, 3, 1, 3]
 
     # Mid-group failure is never replayed or rolled back
     writes.clear()
@@ -424,7 +445,8 @@ async def test_solix_client_end_to_end_connect_read_wifi_and_disconnect() -> Non
     vals = await client.read_properties([Property(1, 2, 2), Property(3, 2, 2)])
     assert [v.as_int() for v in vals] == [20, 20]
     volts = await client.read_voltages()
-    assert volts["inverter_ac_voltage"] is None
+    assert volts.inverter_ac_voltage is None
+    assert volts.packs == ()
 
     status = await client.get_wifi_status()
     assert status.ssid == "InverterNet"
@@ -437,3 +459,19 @@ async def test_solix_client_end_to_end_connect_read_wifi_and_disconnect() -> Non
     assert not client.connected
     with pytest.raises(DisconnectedError):
         await client.read_property(Property(1, 2, 2))
+
+
+async def test_solix_client_enforces_connect_timeout() -> None:
+    async def hang(_dev, _cb):
+        await asyncio.sleep(5)
+
+    client = SolixClient(
+        "AA:BB:CC:DD:EE:FF",
+        user_id="uid-live",
+        connection_factory=hang,
+        connect_timeout=0.05,
+        settle_seconds=0,
+    )
+    with pytest.raises(TimeoutError):
+        await client.connect()
+    assert not client.connected

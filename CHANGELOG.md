@@ -8,29 +8,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Bluetooth auto-discovery**: Home Assistant automatically discovers nearby Anker SOLIX X1 inverters (`manifest.json` Bluetooth matchers and `async_step_bluetooth`).
-- **Reauthentication & Reconfigure flows**: Authentication rejections from the inverter automatically trigger Home Assistant's reauthentication flow without losing entity history; users can also update the Bluetooth address, proxy pin, or owner account ID via **Reconfigure**.
-- **Home Assistant Download Diagnostics**: Added `async_get_config_entry_diagnostics` with automatic redaction of owner `user_id`, Bluetooth MAC addresses, Wi-Fi SSID, Modbus IP, and battery pack serial numbers.
-- **Startup ordering**: Switched manifest dependency from `bluetooth` to `bluetooth_adapters` so ESPHome and USB Bluetooth proxies initialize before the integration starts connecting, and declared `bleak_retry_connector` under `loggers` for one-click debug logging.
-- **Long-term statistics**: Added `state_class: measurement` for BLE RSSI and `state_class: total_increasing` for BLE sample/connection/failure counters, plus connection health attributes on `binary_sensor.anker_x1_ble_telemetry_available`.
-- **Single-entry service ergonomics**: `entry_id` is now optional on `anker_solix_local.scan_wifi` when a single inverter is configured, and services register at domain setup (`async_setup`).
-- **Full engineering suite**: Added `pyproject.toml`, `ruff` linting/formatting, `mypy` strict type checking, `pytest` test suite with ≥90% branch coverage enforced in CI, Dependabot, issue/PR templates, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/troubleshooting.md`, and `docs/entities.md`.
+- **Zero-calibration directional power sensors**: Added native `Battery charge power`, `Battery discharge power`, `Grid import power`, `Grid export power`, and sign-exact `Battery power` (`+charging / -discharging`) derived directly from the inverter's unsigned power-flow registers, removing the need for manual battery-sign calibration or Energy dashboard wrapper templates.
+- **Full entity translations & icon map**: Migrated all 6 platforms (`sensor`, `binary_sensor`, `select`, `number`, `switch`, `text`, including dynamic per-pack sensors with `{pack_id}` placeholders) to Home Assistant `translation_key`, `EntityDescription`, and `icons.json`.
+- **Typed state & unified field registry**: Introduced `fields.py`, immutable `X1State` / `FieldSample` snapshots, and typed `ElectricalReadings` / `PackElectrical` dataclasses (eliminating string-keyed pack parsing and special-cased grid-profile plumbing).
+- **Bluetooth auto-discovery, Reauth & Reconfigure**: Automatic discovery (`manifest.json` matchers + `async_step_bluetooth`), native `CountrySelector` in cloud login, single-source-of-truth `proxy_source` in entry options, open-network Wi-Fi support, and `OptionsFlowWithReload`.
+- **Home Assistant Download Diagnostics**: Added `async_get_config_entry_diagnostics` with automatic redaction of owner `user_id`, Bluetooth MAC addresses, proxy sources, Wi-Fi SSID, Modbus IP, and battery pack serial numbers.
+- **Real Home Assistant integration test suite**: Built end-to-end offline tests on `pytest-homeassistant-custom-component` (>95% branch coverage) covering config/options/reauth/reconfigure flows, full platform setup/unload, real HA service calls, entity/device registries, diagnostics redaction, and BLE protocol codecs.
 
 ### Changed
 
-- **Cleaner default device page**: Low-level undocumented `*_raw` diagnostic registers now default to disabled in the entity registry on fresh installs (while remaining one click away to enable and always included in downloadable diagnostics). Existing installations keep their current entity registry states.
-- **Log-once unavailability**: Repeated BLE connection failures log a single `WARNING` when telemetry becomes unavailable, downgrade retries to `DEBUG`, and log a single `INFO` when telemetry recovers.
-- **Consistent `DeviceInfo`**: All entity platforms share full `DeviceInfo` including the `bluetooth` device registry connection.
-- **Entity input validation**: Invalid values passed to number/select/text/switch controls and Wi-Fi provisioning now raise clean `ServiceValidationError` / form validation errors before touching BLE.
+- **Honest Home Assistant availability**: Live telemetry sensors now transition to `unavailable` on BLE disconnect or staleness (>20 s) instead of retaining stale values indefinitely, simplifying `examples/packages/anker_local_energy.yaml` to 5 direct `integration` sensors. Coordinator counters (`BLE sample count`, `BLE connection count`, `BLE failure count`) and sample timestamps remain available during outages.
+- **Priority-tiered, time-budgeted field polling**: Configuration control registers and enabled diagnostic sensors are prioritized (up to 6 fields per cycle within a 3.5 s budget), cutting control warm-up time from ~2 minutes to ~20–30 s; enabling any disabled raw register sensor automatically promotes it to normal polling.
+- **No duplicate diagnostic sensors**: Settings already exposed as first-class Configuration controls are no longer duplicated as read-only diagnostic sensors on the device page.
+- **Startup ordering & logging**: Switched manifest dependency to `bluetooth_adapters`, declared `CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)` and `bleak_retry_connector` under `loggers`, and implemented log-once unavailability with recovery logging.
 
 ### Fixed
 
-- **Case-insensitive proxy pinning**: Fixed proxy matching in `pinned.py` and `coordinator.py` when scanner sources are lowercase (such as `hci0` or lowercase ESPHome proxy MACs) and resolved `BleakClientWithServiceCache` dynamically so `habluetooth` patching order cannot bypass pinning.
-- **NumberEntity `@final` attribute collision**: Renamed internal `X1Control.value` property to `_control_value` to avoid overriding `NumberEntity.value`.
-- **Automatic proxy selection**: When proxy pinning is set to Automatic, the coordinator now picks the connectable scanner with the strongest RSSI instead of the first scanner returned.
-- **BLE teardown error masking**: Secondary disconnect errors during a failed `SolixClient.connect()` no longer mask the underlying `AuthenticationError` or `ProtocolError`.
-- **Watchdog/partial-update consistency**: Secondary reads and failed writes no longer temporarily flip `last_update_success` to `True`, and `X1Sensor.extra_state_attributes` evaluates `telemetry_fresh` once to eliminate boundary races.
-- **Hardened codecs & cloud auth**: Guarded non-dict JSON responses and empty credentials in `cloud_auth.py`, non-ASCII battery pack serials in `voltage.py`, unknown measurement codes in `readings.py`, boolean rejection in `Property.encode_value`, and `tzdata` lookup errors in `timezone.py`.
+- **Double reload on reauth/reconfigure**: Switched to `OptionsFlowWithReload` and removed the redundant `add_update_listener` reload hook so reauth and reconfigure trigger exactly one reload.
+- **Wall-clock NTP jump immunity**: Replaced `datetime.now(UTC)` staleness comparisons with `time.monotonic()` across coordinator and entity availability checks.
+- **Enforced `SolixClient.connect_timeout` & no-op write optimization**: `SolixClient.connect()` now enforces its configured `connect_timeout`, and `set_verified_settings()` skips redundant verification reads when all target properties already match.
+- **Preserved `ProtocolError` diagnostics in `Transport.notify`**, guarded malformed TZif footers without trailing newlines in `timezone.py`, added IPv4 regex pattern validation to `X1Text`, and differentiated read vs. write error messaging in `async_control()`.
+- **Case-insensitive proxy pinning & dynamic `BleakClientWithServiceCache` lookup** in `pinned.py` and `coordinator.py`, plus strongest-RSSI automatic proxy selection.
 
 ## [0.4.4] - 2026-12-06
 

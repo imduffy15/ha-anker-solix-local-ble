@@ -18,7 +18,7 @@ from .properties import (
 from .protocol import NOTIFY_UUID, SERVICE_UUID, Frame, timestamp, tlv
 from .session import Session
 from .transport import Transport
-from .voltage import decode_voltages
+from .voltage import ElectricalReadings, decode_voltages
 from .wifi import (
     WifiNetwork,
     WifiStatus,
@@ -115,7 +115,8 @@ class SolixClient:
                 await self._disconnect()
             try:
                 self._wifi_status = WifiStatus()
-                ble = await self._connection_factory(self._device, self._disconnected)
+                async with asyncio.timeout(self._connect_timeout):
+                    ble = await self._connection_factory(self._device, self._disconnected)
                 self._ble = ble
                 if not ble.is_connected:
                     raise DisconnectedError("Connection factory returned a disconnected client")
@@ -197,7 +198,7 @@ class SolixClient:
                 results.append(result)
             return results
 
-    async def read_voltages(self) -> dict[str, float | None]:
+    async def read_voltages(self) -> ElectricalReadings:
         """Read A5102 AC, MPPT, and battery-pack electrical measurements."""
         async with self._operation_lock:
             self._require_session()
@@ -222,9 +223,13 @@ class SolixClient:
                 item = await self._property(prop)
                 assert isinstance(item, PropertyValue)
                 before.append(item)
+            wrote = False
             for (prop, raw), old in zip(encoded, before, strict=True):
                 if old.raw != raw:
                     await self._property(prop, raw)
+                    wrote = True
+            if not wrote:
+                return before
             after: list[PropertyValue] = []
             for prop, _ in encoded:
                 item = await self._property(prop)

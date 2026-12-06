@@ -20,15 +20,15 @@ Local Bluetooth Low Energy (BLE) telemetry and configuration for the **Anker SOL
 
 - **~5-second encrypted local telemetry** over one persistent P-256 ECDH + AES-GCM BLE session via Home Assistant Bluetooth or an ESPHome Bluetooth Proxy.
 - **Bluetooth auto-discovery, Reconfigure & Reauth**: Home Assistant discovers nearby X1 inverters automatically, triggers reauthentication cleanly if the inverter rejects an owner ID, and supports in-place reconfiguration without losing history.
-- **110+ sensors** (with clean defaults — low-level raw registers stay disabled by default until enabled on demand):
-  - Battery SOC, raw & sign-normalized battery power, solar power, grid power, load power, daily/total solar energy.
-  - 11 power-flow sensors (`solar→load/battery/grid`, `battery→load/grid`, `grid→battery/load`, and Anker EV charger flows).
-  - Inverter PCS AC voltage/current, PV1/PV2 MPPT voltage/current, and per-battery-pack voltage/current keyed by pack serial.
-  - EU grid profile & country, Wi-Fi SSID, BLE RSSI (with long-term statistics), connection/sample/failure counters, and status diagnostics.
-- **Freshness watchdog & value retention**:
-  - `binary_sensor.anker_x1_ble_telemetry_available` drops to `off` immediately on disconnect or after 20 s without a battery sample.
-  - Sensors retain their last valid reading across transient BLE dropouts (`telemetry_fresh` and `value_retained` attributes) so UI graphs stay continuous, while automations and Energy templates gate on `telemetry_available`.
-- **25 verified configuration controls** (under Device → Configuration):
+- **Zero-calibration directional power & full telemetry** (clean defaults — low-level raw registers stay disabled by default until enabled on demand):
+  - Battery SOC, sign-exact **Battery power** (`+charging / -discharging`), **Battery charge/discharge power**, **Grid import/export power**, **Solar power**, **Load power**, and daily/total solar energy.
+  - 11 unsigned power-flow sensors (`solar→load/battery/grid`, `battery→load/grid`, `grid→battery/load`, and Anker EV charger flows).
+  - Inverter PCS AC voltage/current, PV1/PV2 MPPT voltage/current, and per-battery-pack voltage/current keyed stably by pack serial.
+  - EU grid profile & country, Wi-Fi SSID, BLE RSSI (with long-term statistics), connection/sample/failure counters (live even during outages), and status diagnostics.
+- **Honest availability & 20 s freshness watchdog**:
+  - `binary_sensor.anker_x1_ble_telemetry_available` drops to `off` and live telemetry sensors become `unavailable` immediately on disconnect or after 20 s without a fresh battery sample — so automations and Home Assistant Energy integral sensors never integrate stale readings.
+  - Coordinator counters (`BLE sample count`, `BLE connection count`, `BLE failure count`) remain live during outages for health monitoring.
+- **25 verified configuration controls** (under Device → Configuration, prioritized during startup so controls populate within ~20–30 s without redundant duplicate diagnostic sensors):
   - **Selects**: Operating mode, Modbus mode, Modbus baud rate, heat-pump mode, EU country/grid profile, timezone (IANA + POSIX DST rule).
   - **Numbers**: Battery reserve (%), peak-shaving limit, Modbus TCP port, Modbus slave ID, heat-pump activation power/active time/restart delay, software & hardware export limits (%).
   - **Switches**: Allow grid charging, peak shaving, scheduled backup, Storm Guard, heat-pump SG Ready, heat-pump manual output, software/hardware export limiting, system power.
@@ -50,7 +50,7 @@ Local Bluetooth Low Energy (BLE) telemetry and configuration for the **Anker SOL
 | [`custom_components/anker_solix_local/`](custom_components/anker_solix_local/) | Home Assistant custom integration (Marketplace & HACS compatible) and vendored `ble/` client |
 | [`esphome/gl-s10-bt-proxy.yaml`](esphome/gl-s10-bt-proxy.yaml) | Appliance-ready ESPHome config for wired Ethernet GL.iNet GL-S10 (v2.x IP101 native + v1.0 LAN8720 override) |
 | [`esphome/gl-s10-bt-proxy-wifi.yaml`](esphome/gl-s10-bt-proxy-wifi.yaml) | Wi-Fi variant for GL.iNet GL-S10 with Improv Serial, Improv BLE, and Captive Portal onboarding |
-| [`examples/packages/anker_local_energy.yaml`](examples/packages/anker_local_energy.yaml) | Drop-in HA package providing kW templates gated on `telemetry_available` and 5 `kWh` Energy dashboard sensors |
+| [`examples/packages/anker_local_energy.yaml`](examples/packages/anker_local_energy.yaml) | Drop-in HA package providing 5 Riemann sum `kWh` Energy dashboard sensors wired directly to the native power sensors |
 | [`docs/entities.md`](docs/entities.md) | Complete reference of sensors, binary sensor, configuration controls, and services |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Common BLE proxy, RSSI, authentication, calibration, and diagnostic guides |
 | [`docs/protocol.md`](docs/protocol.md) | Wire format, ECDH/AES-GCM handshake, telemetry, controls, and proxy-pinning notes |
@@ -101,17 +101,9 @@ Copy `custom_components/anker_solix_local` into your Home Assistant `config/cust
 3. Confirm or select your Anker SOLIX X1 from the **Inverter Bluetooth address** dropdown (or enter its MAC manually).
 4. Optionally select your GL-S10 from the **Bluetooth proxy source** dropdown to strictly pin the connection to that proxy, or leave it on **Automatic**. You can change or unpin the proxy later under **Configure → Bluetooth proxy**, or update device/account settings via **Reconfigure**.
 
-### 4. Calibrate Battery Power Sign
+### 4. (Optional) Home Assistant Energy Dashboard
 
-`sensor.anker_x1_ble_battery_power` stays `unavailable` until you confirm your inverter's sign convention (it can vary across firmware/installations):
-
-1. Watch `sensor.anker_x1_ble_battery_power_raw` during a known discharge (e.g. boiling a kettle) and a known charge.
-2. Open **Settings → Devices & services → Anker SOLIX Local BLE → Configure → Battery power direction** and choose whether positive raw values mean charging (`+1`) or discharging (`-1`).
-3. `sensor.anker_x1_ble_battery_power` then reports normalized **+charging / -discharging** watts.
-
-### 5. (Optional) Home Assistant Energy Dashboard
-
-[examples/packages/anker_local_energy.yaml](examples/packages/anker_local_energy.yaml) is a drop-in package containing 5 kW power templates (gated on `binary_sensor.anker_x1_ble_telemetry_available` so BLE dropouts never integrate stale power) and 5 Riemann sum `kWh` energy sensors (`Solar`, `Grid Import`, `Grid Export`, `Battery Charge`, `Battery Discharge`).
+Because telemetry sensors go `unavailable` automatically on BLE dropouts and directional power sensors (`Solar power`, `Grid import power`, `Grid export power`, `Battery charge power`, `Battery discharge power`) are sign-exact out of the box, you can either create Riemann sum **Integral** helpers directly in the Home Assistant UI or drop in [examples/packages/anker_local_energy.yaml](examples/packages/anker_local_energy.yaml):
 
 1. Copy [examples/packages/anker_local_energy.yaml](examples/packages/anker_local_energy.yaml) to `config/packages/anker_local_energy.yaml`.
 2. If you do not already use Home Assistant packages, add this to `configuration.yaml`:

@@ -17,7 +17,7 @@
         "data": {
           "email": "Anker account email",
           "password": "Anker account password",
-          "country": "Country code (2-letter ISO, e.g. IE, GB, DE, US)"
+          "country": "Country"
         }
       },
       "manual": {
@@ -80,7 +80,6 @@
       "init": {
         "title": "Anker X1 settings",
         "menu_options": {
-          "battery_direction": "Battery power direction",
           "bluetooth_proxy": "Bluetooth proxy",
           "wifi": "Change inverter Wi-Fi"
         }
@@ -92,18 +91,12 @@
           "proxy_source": "Bluetooth proxy source"
         }
       },
-      "battery_direction": {
-        "title": "Validated battery direction",
-        "data": {
-          "battery_sign": "Battery power sign"
-        }
-      },
       "wifi": {
         "title": "Change inverter Wi-Fi",
         "description": "Submit network credentials to the inverter over Bluetooth. This can disconnect its current Wi-Fi connection. Credentials are not saved in Home Assistant. After submission, check the Wi-Fi SSID and confirm network connectivity separately.",
         "data": {
           "ssid": "Network name (SSID)",
-          "password": "Wi-Fi password"
+          "password": "Wi-Fi password (leave blank for open networks)"
         }
       }
     },
@@ -115,6 +108,362 @@
     },
     "abort": {
       "wifi_submitted": "Credentials were acknowledged by the inverter. This does not confirm router or cloud connectivity; check its connection."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "telemetry_available": {
+        "name": "Telemetry available"
+      }
+    },
+    "select": {
+      "shift_mode": {
+        "name": "Operating mode"
+      },
+      "modbus_choose": {
+        "name": "Modbus mode"
+      },
+      "modbus_baud_rate": {
+        "name": "Modbus baud rate"
+      },
+      "heat_pump_mode": {
+        "name": "Heat pump mode"
+      },
+      "grid_profile": {
+        "name": "Country and grid profile"
+      },
+      "time_zone_setting": {
+        "name": "Timezone"
+      }
+    },
+    "number": {
+      "battery_reserve": {
+        "name": "Battery reserve"
+      },
+      "peak_shaving_value": {
+        "name": "Peak shaving limit"
+      },
+      "modbus_port": {
+        "name": "Modbus TCP port"
+      },
+      "modbus_slave_id": {
+        "name": "Modbus slave ID"
+      },
+      "heat_pump_active_rate_power": {
+        "name": "Heat pump activation power"
+      },
+      "heat_pump_active_time": {
+        "name": "Heat pump active time"
+      },
+      "heat_pump_starting_protection_delay": {
+        "name": "Heat pump restart delay"
+      },
+      "software_power_export_limit_input": {
+        "name": "Software export limit"
+      },
+      "hardware_power_export_limit_input": {
+        "name": "Hardware export limit"
+      }
+    },
+    "switch": {
+      "grid_charging": {
+        "name": "Allow grid charging"
+      },
+      "peak_shaving": {
+        "name": "Peak shaving"
+      },
+      "manual_backup_power_enable": {
+        "name": "Scheduled backup"
+      },
+      "auto_disaster": {
+        "name": "Storm guard"
+      },
+      "heat_pump_s_g_enable": {
+        "name": "Heat pump SG Ready"
+      },
+      "heat_pump_work": {
+        "name": "Heat pump manual output"
+      },
+      "software_power_export_limit_enable": {
+        "name": "Software export limiting"
+      },
+      "hardware_power_export_limit_enable": {
+        "name": "Hardware export limiting"
+      },
+      "power_on_or_off": {
+        "name": "System power"
+      }
+    },
+    "text": {
+      "modbus_i_p": {
+        "name": "Modbus IP"
+      }
+    },
+    "sensor": {
+      "soc_percent": {
+        "name": "Battery level"
+      },
+      "solar_power_w": {
+        "name": "Solar power"
+      },
+      "load_power_w": {
+        "name": "Load power"
+      },
+      "battery_power": {
+        "name": "Battery power"
+      },
+      "battery_charge_power": {
+        "name": "Battery charge power"
+      },
+      "battery_discharge_power": {
+        "name": "Battery discharge power"
+      },
+      "grid_import_power": {
+        "name": "Grid import power"
+      },
+      "grid_export_power": {
+        "name": "Grid export power"
+      },
+      "solar_to_load_power": {
+        "name": "Solar to load power"
+      },
+      "solar_to_battery_power": {
+        "name": "Solar to battery power"
+      },
+      "solar_to_grid_power": {
+        "name": "Solar to grid power"
+      },
+      "battery_to_load_power": {
+        "name": "Battery to load power"
+      },
+      "battery_to_grid_power": {
+        "name": "Battery to grid power"
+      },
+      "grid_to_battery_power": {
+        "name": "Grid to battery power"
+      },
+      "grid_to_load_power": {
+        "name": "Grid to load power"
+      },
+      "ev_charger_power": {
+        "name": "EV charger power"
+      },
+      "solar_to_ev_charger_power": {
+        "name": "Solar to EV charger power"
+      },
+      "grid_to_ev_charger_power": {
+        "name": "Grid to EV charger power"
+      },
+      "battery_to_ev_charger_power": {
+        "name": "Battery to EV charger power"
+      },
+      "solar_energy_today_wh": {
+        "name": "Solar energy today"
+      },
+      "solar_energy_total_wh": {
+        "name": "Solar energy total"
+      },
+      "inverter_ac_voltage": {
+        "name": "Inverter AC voltage"
+      },
+      "inverter_ac_current_raw": {
+        "name": "Inverter AC current raw"
+      },
+      "pv1_voltage": {
+        "name": "PV1 voltage"
+      },
+      "pv1_current": {
+        "name": "PV1 current"
+      },
+      "pv2_voltage": {
+        "name": "PV2 voltage"
+      },
+      "pv2_current": {
+        "name": "PV2 current"
+      },
+      "pack_voltage": {
+        "name": "Battery {pack_id} voltage"
+      },
+      "pack_current_raw": {
+        "name": "Battery {pack_id} current raw"
+      },
+      "battery_power_raw": {
+        "name": "Battery power raw"
+      },
+      "grid_power_w": {
+        "name": "Grid power raw"
+      },
+      "wifi_ssid": {
+        "name": "Wi-Fi SSID"
+      },
+      "rssi_at_connect": {
+        "name": "BLE RSSI at connection"
+      },
+      "battery_sample_time": {
+        "name": "Battery sample time"
+      },
+      "voltage_sample_time": {
+        "name": "Electrical sample time"
+      },
+      "sample_count": {
+        "name": "BLE sample count"
+      },
+      "connection_count": {
+        "name": "BLE connection count"
+      },
+      "failure_count": {
+        "name": "BLE failure count"
+      },
+      "system_status": {
+        "name": "System status code"
+      },
+      "bat_state": {
+        "name": "Battery status code"
+      },
+      "system_grid_state": {
+        "name": "System grid state code"
+      },
+      "pv_state": {
+        "name": "Solar status code"
+      },
+      "real_grid_state": {
+        "name": "Grid state code"
+      },
+      "dred_status": {
+        "name": "DRED status raw"
+      },
+      "min_pack_soc": {
+        "name": "Minimum pack SOC raw"
+      },
+      "meter_type": {
+        "name": "Meter type raw"
+      },
+      "ev_charger_online_num": {
+        "name": "Anker EV chargers online"
+      },
+      "self_check_status": {
+        "name": "Self check status code"
+      },
+      "real_network_type": {
+        "name": "Real network type raw"
+      },
+      "fast_stop": {
+        "name": "Fast stop status code"
+      },
+      "support_function": {
+        "name": "Support function raw"
+      },
+      "support_function2": {
+        "name": "Supported functions 2 raw"
+      },
+      "cls_state": {
+        "name": "CLS state raw"
+      },
+      "real_time_system_fault_count": {
+        "name": "System fault count raw"
+      },
+      "upgrade_type": {
+        "name": "Upgrade type raw"
+      },
+      "backup_mode": {
+        "name": "Backup mode raw"
+      },
+      "advance_a_f_c_i": {
+        "name": "Advance AFCI raw"
+      },
+      "advance_r_s_d": {
+        "name": "Advance RSD raw"
+      },
+      "advance_d_r_e_d": {
+        "name": "Advance DRED raw"
+      },
+      "switch_fast_stop_or_en_w_g": {
+        "name": "Switch fast stop or en wg raw"
+      },
+      "a5103_peak_shaving_value": {
+        "name": "A5103 peak shaving value raw"
+      },
+      "x1_allow_charge": {
+        "name": "X1 allow charge raw"
+      },
+      "ac_breaker_max_input_current": {
+        "name": "AC breaker maximum input current code"
+      },
+      "region_spec": {
+        "name": "Region spec raw"
+      },
+      "country": {
+        "name": "Configured country"
+      },
+      "dry_node_position": {
+        "name": "Dry node position raw"
+      },
+      "grid_meter_position": {
+        "name": "Grid meter position raw"
+      },
+      "solar_meter_position": {
+        "name": "Solar meter position raw"
+      },
+      "config_flag1": {
+        "name": "Config flag1 raw"
+      },
+      "config_flag2": {
+        "name": "Config flag2 raw"
+      },
+      "config_flag3": {
+        "name": "Config flag3 raw"
+      },
+      "config_flag4": {
+        "name": "Config flag4 raw"
+      },
+      "connect4_g_state": {
+        "name": "Connect4 gstate raw"
+      },
+      "nec_on_state": {
+        "name": "NEC on state raw"
+      },
+      "set_n_e_c_number": {
+        "name": "Set necnumber raw"
+      },
+      "cls_max_input_current": {
+        "name": "CLS max input current raw"
+      },
+      "cls_max_output_current": {
+        "name": "CLS max output current raw"
+      },
+      "grid_sensitivity": {
+        "name": "Grid sensitivity raw"
+      },
+      "grid_sensitivity_value": {
+        "name": "Grid sensitivity value raw"
+      },
+      "multi_modal_scanning_enabled": {
+        "name": "Multi modal scanning enabled raw"
+      },
+      "multi_modal_scanning_interval": {
+        "name": "Multi modal scanning interval raw"
+      },
+      "three_term_unbalance": {
+        "name": "Three term unbalance raw"
+      },
+      "grid_profile": {
+        "name": "Grid profile"
+      },
+      "meter_location": {
+        "name": "Meter location raw"
+      },
+      "intelligent_port_configuration": {
+        "name": "Intelligent port configuration raw"
+      },
+      "third_party_pv_access_mode": {
+        "name": "Third party PV access mode raw"
+      },
+      "set_connection_way": {
+        "name": "Set connection way raw"
+      },
+      "manual_backup_power": {
+        "name": "Manual backup schedule"
+      }
     }
   }
 }

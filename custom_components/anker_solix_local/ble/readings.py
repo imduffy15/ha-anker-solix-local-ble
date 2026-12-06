@@ -36,6 +36,45 @@ class Readings:
     grid_to_ev_charger_power: int | None = None
     battery_to_ev_charger_power: int | None = None
 
+    # Directional totals derived from the unsigned power-flow registers. Each
+    # flow is one arrow of the device's power-flow diagram (EV charger flows are
+    # separate from home-load flows), so the sums need no sign calibration.
+
+    @property
+    def grid_import_power(self) -> int | None:
+        return _sum(
+            self.grid_to_load_power, self.grid_to_battery_power, self.grid_to_ev_charger_power
+        )
+
+    @property
+    def grid_export_power(self) -> int | None:
+        return _sum(self.solar_to_grid_power, self.battery_to_grid_power)
+
+    @property
+    def battery_charge_power(self) -> int | None:
+        return _sum(self.solar_to_battery_power, self.grid_to_battery_power)
+
+    @property
+    def battery_discharge_power(self) -> int | None:
+        return _sum(
+            self.battery_to_load_power,
+            self.battery_to_grid_power,
+            self.battery_to_ev_charger_power,
+        )
+
+    @property
+    def battery_net_power(self) -> int | None:
+        """Positive while charging, negative while discharging."""
+        charge, discharge = self.battery_charge_power, self.battery_discharge_power
+        return None if charge is None or discharge is None else charge - discharge
+
+
+def _sum(*values: int | None) -> int | None:
+    """Sum flows; any missing flow makes the total unknown rather than smaller."""
+    if any(value is None for value in values):
+        return None
+    return sum(value for value in values if value is not None)
+
 
 # The mode byte is part of the identity: mode 2 uses these codes for settings.
 _FIELDS = {
@@ -63,6 +102,9 @@ READING_PROPERTIES = tuple(
     Property(code, {"unsigned": 2, "signed": 8, "float": 5, "uint32": 3}[encoding], mode=1)
     for code, (_, encoding) in _FIELDS.items()
 )
+# Read first: its receipt time is the sample timestamp used for freshness.
+BATTERY_PROPERTY = next(prop for prop in READING_PROPERTIES if prop.code == 0x003A)
+OTHER_READING_PROPERTIES = tuple(prop for prop in READING_PROPERTIES if prop != BATTERY_PROPERTY)
 
 
 def readings_from_properties(properties: list[PropertyValue]) -> Readings:

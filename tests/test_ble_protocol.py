@@ -27,13 +27,15 @@ from custom_components.anker_solix_local.ble.protocol import (
     tlv,
 )
 from custom_components.anker_solix_local.ble.readings import (
+    BATTERY_PROPERTY,
+    OTHER_READING_PROPERTIES,
     READING_PROPERTIES,
+    Readings,
     readings_from_properties,
 )
 from custom_components.anker_solix_local.ble.voltage import (
-    CURRENT_KEYS,
-    ELECTRICAL_KEYS,
-    VOLTAGE_KEYS,
+    ElectricalReadings,
+    PackElectrical,
     decode_voltages,
 )
 from custom_components.anker_solix_local.ble.wifi import (
@@ -76,13 +78,11 @@ def test_frame_encode_and_framer_fragmentation_and_coalescing() -> None:
     assert checksum(wire1) == 0
 
     framer = Framer()
-    # Feed byte-by-byte for frame1
     collected = []
     for byte in wire1:
         collected.extend(framer.feed(bytes((byte,))))
     assert collected == [frame1]
 
-    # Coalesced frames in a single notification
     assert framer.feed(wire1 + wire2) == [frame1, frame2]
 
 
@@ -97,27 +97,21 @@ def test_frame_and_framer_validation_errors() -> None:
         Frame(1, 1, b"", header_control=256).encode()
 
     framer = Framer()
-    # Bad header
     with pytest.raises(ProtocolError, match="header"):
         framer.feed(b"\x00\x00\x0a\x00")
-    # Bad length (<10)
     with pytest.raises(ProtocolError, match="length"):
         framer.feed(b"\xff\x09\x05\x00")
-    # Bad length (>MAX_FRAME)
     with pytest.raises(ProtocolError, match="length"):
         framer.feed(b"\xff\x09" + (MAX_FRAME + 1).to_bytes(2, "little"))
-    # Bad version
     bad_ver = bytearray(Frame(1, 1, b"hi").encode())
     bad_ver[4] = 2
     bad_ver[-1] = checksum(bytes(bad_ver[:-1]))
     with pytest.raises(ProtocolError, match="version"):
         framer.feed(bytes(bad_ver))
-    # Bad checksum
     bad_crc = bytearray(Frame(1, 1, b"hi").encode())
     bad_crc[-1] ^= 0xFF
     with pytest.raises(ProtocolError, match="checksum"):
         framer.feed(bytes(bad_crc))
-    # Buffer was cleared after error, so next valid frame decodes cleanly
     valid = Frame(1, 1, b"ok")
     assert framer.feed(valid.encode()) == [valid]
 
@@ -201,7 +195,6 @@ def test_property_payload_and_response() -> None:
         property_response(rejected_write, 7, prop, write=True)
     assert exc_info.value.code == 1 and exc_info.value.status == 2
 
-    # Failure status, mismatched transaction, mismatched type/mode/length
     with pytest.raises(ProtocolError):
         property_response(b"\x01" + good_read[1:], 7, prop)
     with pytest.raises(ProtocolError):
@@ -223,33 +216,54 @@ def test_property_payload_and_response() -> None:
         property_response(bad_len, 7, prop)
 
 
-def test_readings_from_properties() -> None:
+def test_readings_from_properties_and_derived_power_flows() -> None:
+    assert BATTERY_PROPERTY.code == 0x003A
+    assert BATTERY_PROPERTY not in OTHER_READING_PROPERTIES
+    assert len(OTHER_READING_PROPERTIES) + 1 == len(READING_PROPERTIES)
+
+    flow_values = {
+        0x0034: 500,  # solar_to_load
+        0x0036: 800,  # solar_to_battery
+        0x0038: 250,  # solar_to_grid
+        0x003C: 100,  # battery_to_load
+        0x003E: 50,  # battery_to_grid
+        0x0042: 200,  # grid_to_battery
+        0x0044: 300,  # grid_to_load
+        0x009F: 150,  # ev_charger
+        0x00A1: 50,  # solar_to_ev
+        0x00A3: 75,  # grid_to_ev
+        0x00A5: 25,  # battery_to_ev
+    }
     props: list[PropertyValue] = []
     for p in READING_PROPERTIES:
-        if p.code == 0x0005:  # soc_percent * 10
+        if p.code == 0x0005:
             raw = (855).to_bytes(2, "little")
-        elif p.code == 0x003A:  # signed battery_power_w
+        elif p.code == 0x003A:
             raw = (-450).to_bytes(2, "little", signed=True)
-        elif p.data_type == 5:  # float
+        elif p.data_type == 5:
             raw = struct.pack("<f", 1234.5)
-        else:  # uint32 power flows
-            raw = (420).to_bytes(4, "little")
+        else:
+            raw = flow_values[p.code].to_bytes(4, "little")
         props.append(PropertyValue(p, raw))
 
     readings = readings_from_properties(props)
     assert readings.soc_percent == 85.5
     assert readings.battery_power_w == -450
     assert readings.solar_power_w == pytest.approx(1234.5)
-    assert readings.solar_to_load_power == 420
-    assert readings.ev_charger_power == 420
+    assert readings.grid_import_power == 300 + 200 + 75
+    assert readings.grid_export_power == 250 + 50
+    assert readings.battery_charge_power == 800 + 200
+    assert readings.battery_discharge_power == 100 + 50 + 25
+    assert readings.battery_net_power == 1000 - 175
 
-    # Partial reading retains None for missing fields
-    partial = readings_from_properties(
-        [PropertyValue(Property(0x34, 3, 1), (420).to_bytes(4, "little"))]
-    )
-    assert partial.solar_to_load_power == 420 and partial.battery_power_w is None
+    # Missing any constituent flow yields None (never assumed zero)
+    partial = Readings(solar_to_battery_power=500, grid_to_battery_power=None)
+    assert partial.battery_charge_power is None
+    assert partial.battery_net_power is None
+    assert partial.grid_import_power is None
+    assert partial.grid_export_power is None
 
-    # Error paths: unknown code, duplicate, bad float length, NaN, out-of-range SOC, bad int length
+    # Error paths
     with pytest.raises(ProtocolError, match="Unknown"):
         readings_from_properties([PropertyValue(Property(0x9999, 2, 1), b"\x00\x00")])
     with pytest.raises(ProtocolError, match="Duplicate"):
@@ -271,21 +285,26 @@ def test_readings_from_properties() -> None:
 def test_decode_voltages_pcs_and_battery_packs() -> None:
     record = bytes.fromhex("a21d04") + bytes(16) + bytes.fromhex("f908b0febd078900db076b00")
     packet = bytes.fromhex("a10131") + record
-    expected = {
-        **dict(zip(VOLTAGE_KEYS, (229.7, 198.1, 201.1), strict=True)),
-        **dict(zip(CURRENT_KEYS, (-3.36, 1.37, 1.07), strict=True)),
-    }
+    expected = ElectricalReadings(
+        inverter_ac_voltage=229.7,
+        inverter_ac_current_raw=-3.36,
+        pv1_voltage=198.1,
+        pv1_current=1.37,
+        pv2_voltage=201.1,
+        pv2_current=1.07,
+        packs=(),
+    )
     assert decode_voltages(packet) == expected
-    assert decode_voltages(bytes.fromhex("a10131")) == dict.fromkeys(ELECTRICAL_KEYS)
-    assert decode_voltages(bytes.fromhex("a10131a20107")) == dict.fromkeys(ELECTRICAL_KEYS)
+    assert decode_voltages(bytes.fromhex("a10131")) == ElectricalReadings()
+    assert decode_voltages(bytes.fromhex("a10131a20107")) == ElectricalReadings()
 
-    # Dynamic battery pack keyed by serial
     pack = bytes.fromhex("a31506") + b"TESTPACK00000001" + bytes.fromhex("80110300")
     decoded = decode_voltages(packet + pack)
-    assert decoded["pack_testpack00000001_voltage"] == 448.0
-    assert decoded["pack_testpack00000001_current_raw"] == 0.03
+    assert decoded.packs == (
+        PackElectrical(serial="TESTPACK00000001", voltage_v=448.0, current_raw_a=0.03),
+    )
 
-    # Invalid payloads
+    bad_pack_len = bytes.fromhex("a30506") + b"1234"
     bad_pack_serial = bytes.fromhex("a31506") + b"\xff" * 16 + bytes.fromhex("80110300")
     bad_pack_neg_v = bytes.fromhex("a31506") + b"TESTPACK00000002" + bytes.fromhex("ffff0300")
     for invalid in (
@@ -295,6 +314,7 @@ def test_decode_voltages_pcs_and_battery_packs() -> None:
         packet + b"\xa3",
         packet[:22] + b"\xff\xff" + packet[24:],
         packet + pack + pack,
+        packet + bad_pack_len,
         packet + bad_pack_serial,
         packet + bad_pack_neg_v,
     ):
@@ -330,6 +350,14 @@ def test_wifi_codecs() -> None:
         decode_scan_page(b"\x01")
     with pytest.raises(ProtocolError):
         decode_scan_page(b"\x00" + tlv(0xA1, b"Bad"))
+    with pytest.raises(ProtocolError):
+        decode_scan_page(
+            b"\x00"
+            + tlv(0xA1, b"X")
+            + tlv(0xA2, b"\x01\x02")
+            + tlv(0xA3, b"\x01")
+            + tlv(0xA4, b"\x01")
+        )
 
     assert decode_network_report(tlv(0xA1, b"\x01") + tlv(0xA3, b"\x00")) == {
         "wifi_connected": True,

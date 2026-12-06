@@ -99,7 +99,9 @@ class Transport:
                     and (self._response_complete is None or self._response_complete(payload))
                 ):
                     self._pending.set_result(payload)
-        except (ProtocolError, InvalidTag, ValueError):
+        except ProtocolError as exc:
+            self.close(exc)
+        except (InvalidTag, ValueError):
             self.close(ProtocolError("Invalid notification framing or authentication"))
 
     async def request(

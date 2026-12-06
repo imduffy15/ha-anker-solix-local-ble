@@ -32,7 +32,7 @@ If Home Assistant shows a **Reauthenticate** card or logs:
 Common causes:
 - **Shared / family account**: Local BLE authentication requires the **owner** Anker account's `user_id`, not a shared guest account.
 - **Typo in manual `user_id`**: Click **Reconfigure / Reauthenticate** and either sign in with the owner Anker account or re-enter the exact `user_id` (no quotes or extra characters).
-- **Wrong country during sign-in**: Ensure the 2-letter ISO country code matches the region where your Anker account was registered (EU vs non-EU API endpoints differ).
+- **Wrong country during sign-in**: Ensure the selected country matches the region where your Anker account was registered (EU vs non-EU API endpoints differ).
 
 ---
 
@@ -44,48 +44,37 @@ Anker's login API occasionally triggers captcha challenges on new IPs or repeate
 
 ---
 
-## 4. `sensor.anker_x1_ble_battery_power` Is `unavailable`
+## 4. Telemetry Sensors Show `unavailable`
 
-This is intentional until you verify your inverter's battery power sign convention (which varies across firmware and hardware revisions):
+Telemetry sensors intentionally transition to `unavailable` whenever:
+- BLE disconnects, **or**
+- No fresh battery measurement has arrived within 20 seconds (`STALE_SECONDS = 20`).
 
-1. Open `sensor.anker_x1_ble_battery_power_raw` while the battery is actively discharging (e.g., turn on a kettle) or charging.
-2. Note whether **charging** shows a positive or negative number.
-3. Go to **Settings → Devices & services → Anker SOLIX Local BLE → Configure → Battery power direction** and select the matching convention.
-4. `sensor.anker_x1_ble_battery_power` will immediately report **+charging / -discharging** watts.
-
----
-
-## 5. Sensors Keep Showing Old Values During a Dropout
-
-By design, telemetry sensors retain their last valid reading during brief BLE interruptions so dashboards and history graphs remain continuous without gaps:
-
-- Check `binary_sensor.anker_x1_ble_telemetry_available`: it switches to `off` immediately on disconnect or after 20 seconds without a fresh battery sample.
-- Check the `telemetry_fresh` and `value_retained` attributes on any sensor to distinguish live vs. retained values.
-- Always gate **automations** and **Energy dashboard templates** on `is_state('binary_sensor.anker_x1_ble_telemetry_available', 'on')` (as done in [examples/packages/anker_local_energy.yaml](../examples/packages/anker_local_energy.yaml)).
+This guarantees that automations and Home Assistant Energy integral sensors never integrate frozen values during an outage. Meanwhile, `binary_sensor.anker_x1_ble_telemetry_available` (with `last_error` attribute), `sensor.anker_x1_ble_ble_failure_count`, `sensor.anker_x1_ble_ble_connection_count`, and `sensor.anker_x1_ble_battery_sample_time` stay available so you can diagnose disconnects live.
 
 ---
 
-## 6. Configuration Controls Are `unavailable`
+## 5. Configuration Controls Are `unavailable`
 
 Configuration entities (switches, numbers, selects, text) are intentionally marked `unavailable` until:
 1. The inverter is actively connected and telemetry is fresh, **and**
 2. The specific register has been read back freshly from the inverter, **and**
 3. No other control write or Wi-Fi scan is currently in progress (`control_busy`).
 
-After initial connection, diagnostic and configuration registers are polled progressively (3 per 5-second cycle) so battery telemetry always retains priority. Wait ~1–2 minutes after a fresh connect for all configuration controls to populate.
+After initial connection, configuration control registers are prioritized ahead of disabled raw registers (up to 6 fields per 5-second cycle within the cycle time budget), so controls typically become available within **~20–30 seconds** of connecting.
 
 If a write fails or times out, the affected control becomes `unavailable` until the next fresh readback confirms the inverter's actual state — the integration never guesses or retries writes blindly.
 
 ---
 
-## 7. GL.iNet GL-S10 Proxy Issues
+## 6. GL.iNet GL-S10 Proxy Issues
 
 - **Ethernet doesn't link up after flashing**: Newer GL-S10 v2.1+/v2.3+ boards use the **IP101** PHY (the default in `esphome/gl-s10-bt-proxy.yaml`). Older **v1.0** boards use the **LAN8720** PHY — uncomment the `ethernet:` override block near the top of `esphome/gl-s10-bt-proxy.yaml` and re-flash.
 - **Cannot flash over external USB**: The GL-S10's external USB-C/micro-USB port is power-only. Initial flashing requires opening the case and connecting a 3.3 V USB-to-TTL serial adapter (see the [Blakadder GL-S10 guide](https://blakadder.com/gl-s10/)). After the initial flash, updates work over the browser Web UI OTA.
 
 ---
 
-## 8. Collecting Debug Logs & Diagnostics for a Bug Report
+## 7. Collecting Debug Logs & Diagnostics for a Bug Report
 
 1. **Download diagnostics** (safe to share — `user_id`, MAC addresses, Wi-Fi SSID, Modbus IP, and battery pack serials are automatically redacted):
    - Go to **Settings → Devices & services → Anker SOLIX Local BLE → ⋮ → Download diagnostics**.

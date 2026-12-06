@@ -1,4 +1,4 @@
-"""An explicit live measurement validity signal."""
+"""Live BLE telemetry connectivity binary sensor."""
 
 from __future__ import annotations
 
@@ -9,10 +9,11 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .coordinator import X1Coordinator, build_device_info
+from .coordinator import X1Coordinator
+from .entity import X1Entity
 
 if TYPE_CHECKING:
     from . import X1ConfigEntry
@@ -26,17 +27,15 @@ async def async_setup_entry(
     async_add_entities([X1Available(entry.runtime_data)])
 
 
-class X1Available(CoordinatorEntity[X1Coordinator], BinarySensorEntity):
-    _attr_has_entity_name = True
-    _attr_name = "Telemetry available"
+class X1Available(X1Entity, BinarySensorEntity):
+    """Explicit live measurement validity signal."""
+
+    _attr_translation_key = "telemetry_available"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: X1Coordinator) -> None:
-        super().__init__(coordinator)
-        unique_prefix = coordinator.entry.unique_id or coordinator.entry.entry_id
-        self._attr_unique_id = f"{unique_prefix}_available"
-        self._attr_device_info = build_device_info(coordinator.entry)
+        super().__init__(coordinator, "available")
 
     @property
     def available(self) -> bool:
@@ -48,12 +47,13 @@ class X1Available(CoordinatorEntity[X1Coordinator], BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        c = self.coordinator
+        state = self.coordinator.data
         return {
-            "proxy_source": c.source,
-            "rssi_at_connect": c.rssi,
-            "connection_count": c.connection_count,
-            "failure_count": c.failure_count,
-            "sample_count": c.sample_count,
-            "last_error": c.last_error,
+            "proxy_source": state.proxy_source,
+            "rssi_at_connect": state.rssi_at_connect,
+            "connection_count": state.connection_count,
+            "failure_count": state.failure_count,
+            "sample_count": state.sample_count,
+            "last_error": state.last_error,
+            "read_duration_s": state.read_duration_s,
         }

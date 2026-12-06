@@ -1,4 +1,4 @@
-"""Validated numeric configuration."""
+"""Validated numeric configuration entities."""
 
 from __future__ import annotations
 
@@ -8,8 +8,9 @@ from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .controls import CONTROLS, Control, X1Control
+from .controls import CONTROLS, Control
 from .coordinator import X1Coordinator
+from .entity import X1ControlEntity
 
 if TYPE_CHECKING:
     from . import X1ConfigEntry
@@ -25,7 +26,9 @@ async def async_setup_entry(
     )
 
 
-class X1Number(X1Control, NumberEntity):
+class X1Number(X1ControlEntity, NumberEntity):
+    """Numeric X1 setting with validated range and step."""
+
     _attr_mode = NumberMode.BOX
 
     def __init__(self, coordinator: X1Coordinator, description: Control) -> None:
@@ -34,10 +37,12 @@ class X1Number(X1Control, NumberEntity):
         self._attr_native_max_value = description.maximum
         self._attr_native_step = description.step
         self._attr_native_unit_of_measurement = description.unit
+        self._attr_device_class = description.device_class
 
     @property
     def native_value(self) -> float | None:
-        return self._control_value
+        value = self._control_value
+        return float(value) if isinstance(value, (int, float)) else None
 
     async def async_set_native_value(self, value: float) -> None:
         await self.write(value)

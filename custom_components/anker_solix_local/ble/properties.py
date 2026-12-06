@@ -123,7 +123,7 @@ def property_response(
     if not value.startswith(prefix):
         raise ProtocolError("Attribute mode mismatch")
     raw = value[len(prefix) :]
-    size = {1: 1, 2: 2, 3: 4}.get(prop.data_type)
+    size = _NUMERIC_SIZES.get(prop.data_type)
     if size is not None and len(raw) != size:
         raise ProtocolError("Invalid numeric attribute length")
     return PropertyValue(prop, raw)

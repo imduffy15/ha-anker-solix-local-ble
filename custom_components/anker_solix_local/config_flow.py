@@ -1,4 +1,4 @@
-"""Config, reauth, reconfigure, and options flows for Anker SOLIX Local BLE."""
+"""Config, Bluetooth discovery, reauth, reconfigure, and options flows."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ from .cloud_auth import (
 from .const import (
     ADVERTISEMENT_UUID,
     CONF_ADDRESS,
-    CONF_BATTERY_SIGN,
     CONF_PROXY_SOURCE,
     CONF_USER_ID,
     DEFAULT_DEVICE_NAME,
@@ -81,7 +80,7 @@ def _cloud_login_schema(default_country: str) -> vol.Schema:
             vol.Required("password"): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
             ),
-            vol.Required("country", default=default_country): selector.TextSelector(),
+            vol.Required("country", default=default_country): selector.CountrySelector(),
         }
     )
 
@@ -104,8 +103,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._user_id: str | None = None
         self._discovered_address: str | None = None
-        self._reauth_mode: bool = False
-        self._reconfigure_mode: bool = False
 
     def _default_country(self) -> str:
         return (self.hass.config.country or "IE").upper()
@@ -129,16 +126,14 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_menu(step_id="user", menu_options=["cloud_login", "manual"])
 
     async def _finish_credential_step(self, user_id: str) -> ConfigFlowResult:
-        if self._reauth_mode:
-            entry = self._get_reauth_entry()
+        if self.source == config_entries.SOURCE_REAUTH:
             return self.async_update_reload_and_abort(
-                entry,
+                self._get_reauth_entry(),
                 data_updates={CONF_USER_ID: user_id},
             )
-        if self._reconfigure_mode:
-            entry = self._get_reconfigure_entry()
+        if self.source == config_entries.SOURCE_RECONFIGURE:
             return self.async_update_reload_and_abort(
-                entry,
+                self._get_reconfigure_entry(),
                 data_updates={CONF_USER_ID: user_id},
             )
         self._user_id = user_id
@@ -187,7 +182,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
         """Handle reauthentication when the inverter rejects user_id."""
-        self._reauth_mode = True
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
@@ -203,7 +197,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Allow reconfiguring Bluetooth device, proxy, or owner account ID."""
-        self._reconfigure_mode = True
         return self.async_show_menu(
             step_id="reconfigure",
             menu_options=["reconfigure_device", "cloud_login", "manual"],
@@ -227,10 +220,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_update_reload_and_abort(
                     entry,
                     unique_id=address,
-                    data_updates={
-                        CONF_ADDRESS: address,
-                        CONF_PROXY_SOURCE: proxy_source,
-                    },
+                    data_updates={CONF_ADDRESS: address},
                     options={**entry.options, CONF_PROXY_SOURCE: proxy_source},
                 )
 
@@ -273,8 +263,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 and not name.upper().startswith("AK")
             ):
                 continue
-            addr = info.address.upper()
-            if addr in seen:
+            addr = _normalize_ble_address(info.address)
+            if addr is None or addr in seen:
                 continue
             seen.add(addr)
             label = f"{name} ({addr})" if name and name != addr else addr
@@ -296,6 +286,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     data={
                         CONF_ADDRESS: address,
                         CONF_USER_ID: self._user_id,
+                    },
+                    options={
                         CONF_PROXY_SOURCE: proxy_source,
                     },
                 )
@@ -345,13 +337,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return OptionsFlow()
 
 
-class OptionsFlow(config_entries.OptionsFlow):
+class OptionsFlow(config_entries.OptionsFlowWithReload):
     """Handle runtime options for Anker SOLIX Local BLE."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(
-            step_id="init", menu_options=["battery_direction", "bluetooth_proxy", "wifi"]
-        )
+        return self.async_show_menu(step_id="init", menu_options=["bluetooth_proxy", "wifi"])
 
     async def async_step_bluetooth_proxy(
         self, user_input: dict[str, Any] | None = None
@@ -374,36 +364,11 @@ class OptionsFlow(config_entries.OptionsFlow):
             ),
         )
 
-    async def async_step_battery_direction(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_create_entry(
-                title="", data={**self.config_entry.options, **user_input}
-            )
-        return self.async_show_form(
-            step_id="battery_direction",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(
-                        CONF_BATTERY_SIGN,
-                        default=self.config_entry.options.get(CONF_BATTERY_SIGN, 0),
-                    ): vol.In(
-                        {
-                            0: "Unverified",
-                            1: "Device positive means charging",
-                            -1: "Device positive means discharging",
-                        }
-                    ),
-                }
-            ),
-        )
-
     async def async_step_wifi(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             ssid = user_input["ssid"]
-            password = user_input["password"]
+            password = user_input.get("password", "")
             ssid_bytes = ssid.encode("utf-8")
             password_bytes = password.encode("utf-8")
             coordinator = getattr(self.config_entry, "runtime_data", None)
@@ -417,15 +382,11 @@ class OptionsFlow(config_entries.OptionsFlow):
             else:
                 # Password lives only in this call, never in entity states/options,
                 # service events, log messages or exception text.
-                async def provision(client: Any) -> Any:
-                    return await client.configure_wifi(ssid, password)
-
                 try:
-                    await coordinator.async_control(provision, timeout=30)
+                    await coordinator.async_configure_wifi(ssid, password)
                 except HomeAssistantError:
                     errors["base"] = "wifi_outcome_unknown"
                 else:
-                    coordinator.next_wifi_read = 0
                     return self.async_abort(reason="wifi_submitted")
         return self.async_show_form(
             step_id="wifi",
@@ -433,7 +394,7 @@ class OptionsFlow(config_entries.OptionsFlow):
             data_schema=vol.Schema(
                 {
                     vol.Required("ssid"): selector.TextSelector(),
-                    vol.Required("password"): selector.TextSelector(
+                    vol.Optional("password", default=""): selector.TextSelector(
                         selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
                     ),
                 }

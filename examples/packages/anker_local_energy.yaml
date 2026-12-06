@@ -1,107 +1,47 @@
-# Drop-in Home Assistant package for the Energy dashboard.
-# Provides 5 kW power templates gated on BLE telemetry availability, plus
-# 5 Riemann sum integral (kWh) energy sensors ready for Settings -> Dashboards -> Energy.
-template:
-  - sensor:
-      - name: "Anker X1 Local Solar Power"
-        unique_id: anker_x1_local_solar_power
-        unit_of_measurement: kW
-        device_class: power
-        state_class: measurement
-        availability: >-
-          {{ is_state('binary_sensor.anker_x1_ble_telemetry_available', 'on') and is_number(states('sensor.anker_x1_ble_solar_power')) }}
-        state: >-
-          {% set p = states('sensor.anker_x1_ble_solar_power') | float(none) %}
-          {{ ((p) / 1000) if p is not none else none }}
-        attributes:
-          sample_received_at: "{{ state_attr('sensor.anker_x1_ble_battery_power_raw', 'sample_received_at') }}"
-          source: local_ble
-      - name: "Anker X1 Local Grid Import Power"
-        unique_id: anker_x1_local_grid_import_power
-        unit_of_measurement: kW
-        device_class: power
-        state_class: measurement
-        availability: >-
-          {{ is_state('binary_sensor.anker_x1_ble_telemetry_available', 'on') and is_number(states('sensor.anker_x1_ble_grid_power_raw')) }}
-        state: >-
-          {% set p = states('sensor.anker_x1_ble_grid_power_raw') | float(none) %}
-          {{ (([0, p] | max) / 1000) if p is not none else none }}
-        attributes:
-          sample_received_at: "{{ state_attr('sensor.anker_x1_ble_battery_power_raw', 'sample_received_at') }}"
-          source: local_ble
-      - name: "Anker X1 Local Grid Export Power"
-        unique_id: anker_x1_local_grid_export_power
-        unit_of_measurement: kW
-        device_class: power
-        state_class: measurement
-        availability: >-
-          {{ is_state('binary_sensor.anker_x1_ble_telemetry_available', 'on') and is_number(states('sensor.anker_x1_ble_grid_power_raw')) }}
-        state: >-
-          {% set p = states('sensor.anker_x1_ble_grid_power_raw') | float(none) %}
-          {{ (([0, -p] | max) / 1000) if p is not none else none }}
-        attributes:
-          sample_received_at: "{{ state_attr('sensor.anker_x1_ble_battery_power_raw', 'sample_received_at') }}"
-          source: local_ble
-      - name: "Anker X1 Local Battery Charge Power"
-        unique_id: anker_x1_local_battery_charge_power
-        unit_of_measurement: kW
-        device_class: power
-        state_class: measurement
-        availability: >-
-          {{ is_state('binary_sensor.anker_x1_ble_telemetry_available', 'on') and is_number(states('sensor.anker_x1_ble_battery_power')) }}
-        state: >-
-          {% set p = states('sensor.anker_x1_ble_battery_power') | float(none) %}
-          {{ (([0, p] | max) / 1000) if p is not none else none }}
-        attributes:
-          sample_received_at: "{{ state_attr('sensor.anker_x1_ble_battery_power_raw', 'sample_received_at') }}"
-          source: local_ble
-      - name: "Anker X1 Local Battery Discharge Power"
-        unique_id: anker_x1_local_battery_discharge_power
-        unit_of_measurement: kW
-        device_class: power
-        state_class: measurement
-        availability: >-
-          {{ is_state('binary_sensor.anker_x1_ble_telemetry_available', 'on') and is_number(states('sensor.anker_x1_ble_battery_power')) }}
-        state: >-
-          {% set p = states('sensor.anker_x1_ble_battery_power') | float(none) %}
-          {{ (([0, -p] | max) / 1000) if p is not none else none }}
-        attributes:
-          sample_received_at: "{{ state_attr('sensor.anker_x1_ble_battery_power_raw', 'sample_received_at') }}"
-          source: local_ble
-
+# Drop-in Home Assistant package for Settings -> Dashboards -> Energy.
+# Because Anker SOLIX Local BLE sensors go unavailable automatically when BLE
+# disconnects or telemetry becomes stale (>20 s), and directional power sensors
+# are derived directly from the inverter's unsigned flow registers, these
+# Riemann sum integral sensors wire directly to the integration's native
+# power sensors with no wrapper templates required.
 sensor:
   - platform: integration
     name: "Anker X1 Local Solar Energy"
     unique_id: anker_x1_local_solar_energy
-    source: sensor.anker_x1_local_solar_power
-    method: left
+    source: sensor.anker_x1_ble_solar_power
+    unit_prefix: k
     unit_time: h
+    method: left
     round: 3
   - platform: integration
     name: "Anker X1 Local Grid Import Energy"
     unique_id: anker_x1_local_grid_import_energy
-    source: sensor.anker_x1_local_grid_import_power
-    method: left
+    source: sensor.anker_x1_ble_grid_import_power
+    unit_prefix: k
     unit_time: h
+    method: left
     round: 3
   - platform: integration
     name: "Anker X1 Local Grid Export Energy"
     unique_id: anker_x1_local_grid_export_energy
-    source: sensor.anker_x1_local_grid_export_power
-    method: left
+    source: sensor.anker_x1_ble_grid_export_power
+    unit_prefix: k
     unit_time: h
+    method: left
     round: 3
   - platform: integration
     name: "Anker X1 Local Battery Charge Energy"
     unique_id: anker_x1_local_battery_charge_energy
-    source: sensor.anker_x1_local_battery_charge_power
-    method: left
+    source: sensor.anker_x1_ble_battery_charge_power
+    unit_prefix: k
     unit_time: h
+    method: left
     round: 3
   - platform: integration
     name: "Anker X1 Local Battery Discharge Energy"
     unique_id: anker_x1_local_battery_discharge_energy
-    source: sensor.anker_x1_local_battery_discharge_power
-    method: left
+    source: sensor.anker_x1_ble_battery_discharge_power
+    unit_prefix: k
     unit_time: h
+    method: left
     round: 3

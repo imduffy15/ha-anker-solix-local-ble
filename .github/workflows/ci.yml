@@ -25,20 +25,14 @@ jobs:
         run: |
           uv venv
           uv pip install \
-            homeassistant \
+            pytest-homeassistant-custom-component \
             aiousbwatcher \
             pyserial \
             bleak \
             bleak-retry-connector \
             habluetooth \
-            cryptography \
-            aiohttp \
-            voluptuous \
             tzdata \
             pyyaml \
-            pytest \
-            pytest-asyncio \
-            pytest-cov \
             ruff \
             mypy
       - name: Ruff lint

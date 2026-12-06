@@ -9,8 +9,8 @@ We use [`uv`](https://docs.astral.sh/uv/) and Python 3.13 for local development:
 ```sh
 uv venv --python 3.13 .venv
 uv pip install --python .venv/bin/python \
-  homeassistant aiousbwatcher pyserial bleak bleak-retry-connector habluetooth \
-  cryptography aiohttp voluptuous tzdata pyyaml pytest pytest-asyncio pytest-cov ruff mypy
+  pytest-homeassistant-custom-component aiousbwatcher pyserial bleak \
+  bleak-retry-connector habluetooth tzdata pyyaml ruff mypy
 ```
 
 ## Running Checks Locally

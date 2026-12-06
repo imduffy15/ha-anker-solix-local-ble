@@ -1,4 +1,4 @@
-"""Device switches, state taken only from readback."""
+"""Device switches, state taken only from verified readback."""
 
 from __future__ import annotations
 
@@ -8,7 +8,8 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .controls import CONTROLS, X1Control
+from .controls import CONTROLS
+from .entity import X1ControlEntity
 
 if TYPE_CHECKING:
     from . import X1ConfigEntry
@@ -24,10 +25,13 @@ async def async_setup_entry(
     )
 
 
-class X1Switch(X1Control, SwitchEntity):
+class X1Switch(X1ControlEntity, SwitchEntity):
+    """Boolean X1 configuration switch."""
+
     @property
     def is_on(self) -> bool | None:
-        return self._control_value
+        value = self._control_value
+        return value if isinstance(value, bool) else None
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self.write(True)
